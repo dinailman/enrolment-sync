@@ -1,0 +1,2 @@
+# Keep CSV line endings byte-exact (the sample uses CRLF)
+*.csv -text

@@ -1,0 +1,24 @@
+# Dependencies
+vendor/
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Test cache
+.phpunit.cache/
+
+# Local environment (secrets)
+.env
+.env.*
+!.env.example
+
+# Uploaded files
+uploads/
+
+# Windows download markers
+*:Zone.Identifier
+
+# Keep the challenge PDF out of the repo
+*.pdf
