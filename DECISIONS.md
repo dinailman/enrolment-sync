@@ -189,3 +189,9 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) end the output right after the last `}`; (b) add a final newline.
 - **Choice:** (b). "Exactly this shape" is read as the JSON structure: the same keys in the same order, and nothing else on stdout.
 - **Why:** CLI output normally ends with a newline, and JSON allows whitespace after the value (RFC 8259).
+
+## D29 Two imports at the same time
+- **Brief says:** two imports running at the same time must not corrupt data. It doesn't say whether the second one waits or fails.
+- **Options:** (a) the second one waits for the first; (b) it fails at once; (c) it waits, but not for ever.
+- **Choice:** (c). Every import takes the same PostgreSQL advisory lock first, so imports run one at a time. After 30 seconds of waiting, an import stops with "another import is running, try again" and changes nothing. The comparison with stored data is made after getting the lock, in the same transaction, and never before.
+- **Why:** both imports normally finish, and the second one compares against what the first one stored. A comparison made before waiting could be out of date. Dry runs don't take the lock, because they change nothing.

@@ -13,14 +13,18 @@ use EnrolmentSync\Import\Removal;
  */
 final readonly class TextReport
 {
-    public function __construct(private Output $output)
+    /**
+     * @param bool $applied Whether the changes were made, or only previewed
+     */
+    public function __construct(private Output $output, private bool $applied)
     {
     }
 
-    public function writePreview(Diff $diff, string $file): void
+    public function write(Diff $diff, string $file): void
     {
+        $name = basename($file);
         $this->writeWarning($diff);
-        $this->line('Dry run of ' . basename($file) . '. Nothing was written.');
+        $this->line($this->applied ? "Imported {$name}." : "Dry run of {$name}. Nothing was written.");
         $this->writeCounts($diff);
         $this->writeUpdates($diff);
         $this->writeRejectedRows($diff);
@@ -41,7 +45,7 @@ final readonly class TextReport
     {
         $counts = $diff->removalCounts();
 
-        $this->heading('Will be removed', $counts['removed']);
+        $this->heading($this->applied ? 'Removed' : 'Will be removed', $counts['removed']);
 
         foreach ($diff->removals() as $removal) {
             if ($removal->skippedBecause === null) {

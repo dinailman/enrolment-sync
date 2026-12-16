@@ -19,12 +19,23 @@ final readonly class IsolatedSchema
 
     public static function create(): self
     {
-        $pdo = Database::connect(DatabaseConfig::fromEnvironment(getenv()));
         $name = 'test_' . bin2hex(random_bytes(8));
+        $pdo = Database::connect(DatabaseConfig::fromEnvironment(getenv()));
         $pdo->exec("CREATE SCHEMA {$name}");
         $pdo->exec("SET search_path TO {$name}");
 
         return new self($pdo, $name);
+    }
+
+    /**
+     * A second connection to the same schema.
+     */
+    public function connect(): Pgsql
+    {
+        $pdo = Database::connect(DatabaseConfig::fromEnvironment(getenv()));
+        $pdo->exec("SET search_path TO {$this->name}");
+
+        return $pdo;
     }
 
     /**

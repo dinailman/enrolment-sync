@@ -57,7 +57,6 @@ final class SyncEntryPointTest extends TestCase
         yield [['import', '--file', 'a.csv', '--dryrun'], 'Unknown option: --dryrun'];
         yield [['import', '--file', 'a.csv', '--dry-run=no'], "--dry-run doesn't take a value"];
         yield [['import', '--file', 'a.csv', '--format', 'xml'], 'Unknown format: xml'];
-        yield [['import', '--file', 'a.csv'], "Applying an import isn't built yet. Use --dry-run."];
     }
 
     public function testReportsMissingDatabaseSettings(): void

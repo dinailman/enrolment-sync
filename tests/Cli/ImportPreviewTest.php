@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace EnrolmentSync\Tests\Cli;
 
 use EnrolmentSync\Database\Schema;
+use EnrolmentSync\Tests\Support\EnrolmentCsv;
 use EnrolmentSync\Tests\Support\IsolatedSchema;
 use EnrolmentSync\Tests\Support\SyncProcess;
+use EnrolmentSync\Tests\Support\SyncResult;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ImportPreviewTest extends TestCase
 {
-    private const string HEADER =
-        "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n";
-
     private const string OLDER_FILE_WARNING = 'WARNING: This file looks older than data already imported '
         . '(1 removals skipped). Check you picked the latest export.';
 
@@ -165,17 +164,14 @@ final class ImportPreviewTest extends TestCase
         self::assertSame(1, $sync->exitCode);
     }
 
-    private function dryRun(string $file, string ...$options): SyncProcess
+    private function dryRun(string $file, string ...$options): SyncResult
     {
         return SyncProcess::run(['import', '--file', $file, '--dry-run', ...$options], $this->schema->environment());
     }
 
     private function file(string ...$records): string
     {
-        file_put_contents($this->path, self::HEADER . implode('', array_map(
-            static fn (string $record): string => "{$record}\n",
-            $records,
-        )));
+        EnrolmentCsv::write($this->path, ...$records);
 
         return $this->path;
     }

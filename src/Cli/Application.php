@@ -9,6 +9,7 @@ use EnrolmentSync\Csv\CsvFileError;
 use EnrolmentSync\Database\ConfigurationError;
 use EnrolmentSync\Database\Schema;
 use EnrolmentSync\Import\Diff;
+use EnrolmentSync\Import\ImportBusy;
 use EnrolmentSync\Import\Importer;
 use PDOException;
 use Pdo\Pgsql;
@@ -68,7 +69,7 @@ final class Application
             return 0;
         } catch (UsageError $error) {
             fwrite($stderr, "{$error->getMessage()}\n\n" . self::USAGE);
-        } catch (ConfigurationError | CsvFileError | OutputError $error) {
+        } catch (ConfigurationError | CsvFileError | ImportBusy | OutputError $error) {
             fwrite($stderr, "Error: {$error->getMessage()}\n");
         } catch (PDOException $error) {
             // libpq messages can span several lines.
@@ -94,28 +95,39 @@ final class Application
 
     private function import(ImportOptions $options, Output $output, Output $errors): void
     {
-        if (!$options->dryRun) {
-            throw new UsageError("Applying an import isn't built yet. Use --dry-run.");
+        $importer = new Importer(($this->connect)());
+        $report = static fn (Diff $diff) => self::report($diff, $options, $output, $errors);
+
+        if ($options->dryRun) {
+            $importer->preview($options->file, $report);
+
+            return;
         }
 
-        new Importer(($this->connect)())->preview(
-            $options->file,
-            static function (Diff $diff) use ($options, $output, $errors): void {
-                if ($options->format === Format::Text) {
-                    new TextReport($output)->writePreview($diff, $options->file);
+        try {
+            $importer->apply($options->file, $report);
+        } catch (OutputError) {
+            throw new OutputError('The import was applied, but the output could not be written completely');
+        }
+    }
 
-                    return;
-                }
+    private static function report(Diff $diff, ImportOptions $options, Output $output, Output $errors): void
+    {
+        $applied = !$options->dryRun;
 
-                $notes = new TextReport($errors);
-                $notes->writeWarning($diff);
+        if ($options->format === Format::Text) {
+            new TextReport($output, $applied)->write($diff, $options->file);
 
-                if ($diff->removalCounts() !== ['removed' => 0, 'skipped' => 0]) {
-                    $notes->writeRemovals($diff);
-                }
+            return;
+        }
 
-                new JsonReport($output)->write($diff);
-            },
-        );
+        $notes = new TextReport($errors, $applied);
+        $notes->writeWarning($diff);
+
+        if ($diff->removalCounts() !== ['removed' => 0, 'skipped' => 0]) {
+            $notes->writeRemovals($diff);
+        }
+
+        new JsonReport($output)->write($diff);
     }
 }

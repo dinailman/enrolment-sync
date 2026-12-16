@@ -13,7 +13,8 @@ use Pdo\Pgsql;
 /**
  * Works out what an import would change. It only writes to its own temporary tables.
  *
- * Needs an open transaction, and can be used until that transaction ends.
+ * Load it in a transaction, so that every comparison sees the same data. The result can still be read
+ * after a commit, until drop() is called.
  */
 final readonly class Diff
 {
@@ -55,7 +56,7 @@ final readonly class Diff
                 source_updated_at timestamptz,
                 supplies_name     boolean NOT NULL DEFAULT false,
                 changes           text[]  NOT NULL DEFAULT '{}'
-            ) ON COMMIT DROP
+            )
             SQL);
         $this->pdo->exec(<<<'SQL'
             CREATE TEMPORARY TABLE import_removals (
@@ -65,7 +66,7 @@ final readonly class Diff
                 role            text    NOT NULL,
                 newer_than_file boolean NOT NULL,
                 skipped_because text
-            ) ON COMMIT DROP
+            )
             SQL);
     }
 
@@ -78,6 +79,11 @@ final readonly class Diff
         $this->compareRowsWithEachOther();
         $this->compareRowsWithStoredData();
         $this->findRemovals();
+    }
+
+    public function drop(): void
+    {
+        $this->pdo->exec('DROP TABLE pg_temp.import_rows, pg_temp.import_removals');
     }
 
     /**

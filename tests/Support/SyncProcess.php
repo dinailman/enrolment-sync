@@ -7,22 +7,33 @@ namespace EnrolmentSync\Tests\Support;
 use RuntimeException;
 
 /**
- * The result of running the real bin/sync in its own process.
+ * The real bin/sync, running in its own process.
  */
 final readonly class SyncProcess
 {
-    private function __construct(
-        public int $exitCode,
-        public string $stdout,
-        public string $stderr,
-    ) {
+    /**
+     * @param resource $process
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function __construct(private mixed $process, private mixed $stdout, private mixed $stderr)
+    {
     }
 
     /**
      * @param list<string> $args
      * @param array<string, string>|null $environment Null inherits the current environment
      */
-    public static function run(array $args = [], ?array $environment = null): self
+    public static function run(array $args = [], ?array $environment = null): SyncResult
+    {
+        return self::start($args, $environment)->wait();
+    }
+
+    /**
+     * @param list<string> $args
+     * @param array<string, string>|null $environment Null inherits the current environment
+     */
+    public static function start(array $args, ?array $environment = null): self
     {
         // Files instead of pipes, because a full pipe that nobody reads would block the process.
         $stdout = tmpfile();
@@ -38,11 +49,20 @@ final readonly class SyncProcess
             throw new RuntimeException('Could not start bin/sync');
         }
 
-        $exitCode = proc_close($process);
-        // The process moved the shared file positions to the end.
-        rewind($stdout);
-        rewind($stderr);
+        return new self($process, $stdout, $stderr);
+    }
 
-        return new self($exitCode, (string) stream_get_contents($stdout), (string) stream_get_contents($stderr));
+    public function wait(): SyncResult
+    {
+        $exitCode = proc_close($this->process);
+        // The process moved the shared file positions to the end.
+        rewind($this->stdout);
+        rewind($this->stderr);
+
+        return new SyncResult(
+            $exitCode,
+            (string) stream_get_contents($this->stdout),
+            (string) stream_get_contents($this->stderr),
+        );
     }
 }

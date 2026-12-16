@@ -7,8 +7,10 @@ namespace EnrolmentSync\Tests\Import;
 use EnrolmentSync\Csv\EnrolmentCsvReader;
 use EnrolmentSync\Database\Schema;
 use EnrolmentSync\Import\Diff;
+use EnrolmentSync\Import\Importer;
 use EnrolmentSync\Import\Removal;
 use EnrolmentSync\Import\RowResult;
+use EnrolmentSync\Tests\Support\EnrolmentCsv;
 use EnrolmentSync\Tests\Support\IsolatedSchema;
 use PDO;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -16,8 +18,7 @@ use PHPUnit\Framework\TestCase;
 
 final class DiffTest extends TestCase
 {
-    private const string HEADER =
-        'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at';
+    private const string SAMPLE = __DIR__ . '/../../sample/enrolments_sample.csv';
 
     private IsolatedSchema $schema;
     private string $path;
@@ -61,7 +62,7 @@ final class DiffTest extends TestCase
 
     public function testTheSampleFileAgainChangesNothing(): void
     {
-        $this->storeAccepted($this->diffSample());
+        $this->storeFile(self::SAMPLE);
 
         $diff = $this->diffSample();
 
@@ -85,12 +86,12 @@ final class DiffTest extends TestCase
                 '5 create ok',
                 '6 create ok',
             ],
-            self::row('ann@example.com', updated: '2026-02-11'),
-            self::row(' ANN@example.com ', role: 'Student', updated: '2026-02-11'),
-            self::row('ann@example.com', updated: '2026-02-10'),
-            self::row('ann@example.com', updated: '2026-02-12'),
-            self::row('ann@example.com', 'CS101'),
-            self::row('bob@example.com'),
+            EnrolmentCsv::row('ann@example.com', updated: '2026-02-11'),
+            EnrolmentCsv::row(' ANN@example.com ', role: 'Student', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', updated: '2026-02-10'),
+            EnrolmentCsv::row('ann@example.com', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'CS101'),
+            EnrolmentCsv::row('bob@example.com'),
         );
     }
 
@@ -103,10 +104,10 @@ final class DiffTest extends TestCase
                 '3 conflict role_conflict_in_file',
                 '4 create ok',
             ],
-            self::row('ann@example.com', role: 'student', updated: '2026-02-12'),
-            self::row('ann@example.com', role: 'teacher', updated: '2026-02-11'),
-            self::row('ann@example.com', role: 'student', updated: '2026-02-12'),
-            self::row('ann@example.com', 'CS101', role: 'teacher'),
+            EnrolmentCsv::row('ann@example.com', role: 'student', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', role: 'teacher', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', role: 'student', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'CS101', role: 'teacher'),
         );
     }
 
@@ -114,8 +115,8 @@ final class DiffTest extends TestCase
     {
         $this->assertResults(
             ['1 skip bad_date', '2 create ok'],
-            self::row('ann@example.com', role: 'teacher', updated: 'yesterday'),
-            self::row('ann@example.com', role: 'student'),
+            EnrolmentCsv::row('ann@example.com', role: 'teacher', updated: 'yesterday'),
+            EnrolmentCsv::row('ann@example.com', role: 'student'),
         );
     }
 
@@ -139,9 +140,9 @@ final class DiffTest extends TestCase
     #[TestWith([['updated' => '2026-02-10', 'role' => 'teacher', 'name' => 'Anne,Lee'], 'skip stale_source', ''])]
     public function testComparesARowWithTheStoredEnrolment(array $change, string $expected, string $changes): void
     {
-        $this->store(self::row('ann@example.com', updated: '2026-02-11'));
+        $this->store(EnrolmentCsv::row('ann@example.com', updated: '2026-02-11'));
 
-        $diff = $this->diff(self::row('ann@example.com', ...($change + ['updated' => '2026-02-11'])));
+        $diff = $this->diff(EnrolmentCsv::row('ann@example.com', ...($change + ['updated' => '2026-02-11'])));
 
         self::assertSame(["1 {$expected}"], $this->results($diff));
         self::assertSame($changes, implode(' ', $diff->rows()->current()->changes));
@@ -150,23 +151,23 @@ final class DiffTest extends TestCase
     public function testOnlyTheRowThatSuppliesTheNameReportsItAsChanged(): void
     {
         $this->store(
-            self::row('ann@example.com', 'A1', updated: '2026-02-11'),
-            self::row('ann@example.com', 'B1', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'A1', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', 'B1', updated: '2026-02-12'),
         );
 
         $this->assertResults(
             ['1 unchanged ok', '2 update ok'],
-            self::row('ann@example.com', 'A1', name: 'Anne,Lee', updated: '2026-02-11'),
-            self::row('ann@example.com', 'B1', name: 'Anna,Lee', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'A1', name: 'Anne,Lee', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', 'B1', name: 'Anna,Lee', updated: '2026-02-12'),
         );
     }
 
     public function testThePersonsNewestRowSuppliesTheName(): void
     {
         $this->store(
-            self::row('ann@example.com', 'A1', name: 'Ann,Old', updated: '2026-02-11'),
-            self::row('ann@example.com', 'B1', name: 'Ann,New', updated: '2026-02-12'),
-            self::row('ann@example.com', 'C1', name: 'Ann,Tie', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'A1', name: 'Ann,Old', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', 'B1', name: 'Ann,New', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'C1', name: 'Ann,Tie', updated: '2026-02-12'),
         );
 
         self::assertSame(
@@ -177,16 +178,16 @@ final class DiffTest extends TestCase
         );
         $this->assertResults(
             ['1 unchanged ok', '2 unchanged ok', '3 unchanged ok'],
-            self::row('ann@example.com', 'A1', name: 'Ann,Old', updated: '2026-02-11'),
-            self::row('ann@example.com', 'B1', name: 'Ann,New', updated: '2026-02-12'),
-            self::row('ann@example.com', 'C1', name: 'Ann,Tie', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'A1', name: 'Ann,Old', updated: '2026-02-11'),
+            EnrolmentCsv::row('ann@example.com', 'B1', name: 'Ann,New', updated: '2026-02-12'),
+            EnrolmentCsv::row('ann@example.com', 'C1', name: 'Ann,Tie', updated: '2026-02-12'),
         );
     }
 
     public function testANameFromAnOlderRowDoesNotReplaceTheStoredOne(): void
     {
-        $this->store(self::row('ann@example.com', 'A1', name: 'Ann,New', updated: '2026-02-12'));
-        $older = self::row('ann@example.com', 'B1', name: 'Ann,Old', updated: '2026-02-11');
+        $this->store(EnrolmentCsv::row('ann@example.com', 'A1', name: 'Ann,New', updated: '2026-02-12'));
+        $older = EnrolmentCsv::row('ann@example.com', 'B1', name: 'Ann,Old', updated: '2026-02-11');
         $this->store($older);
 
         self::assertSame('New', $this->schema->pdo->query('SELECT last_name FROM people')->fetchColumn());
@@ -196,12 +197,12 @@ final class DiffTest extends TestCase
     public function testEnrolmentsMissingFromTheFileAreRemoved(): void
     {
         $this->store(
-            self::row('ann@example.com', 'A1'),
-            self::row('ann@example.com', 'B1'),
-            self::row('bob@example.com'),
+            EnrolmentCsv::row('ann@example.com', 'A1'),
+            EnrolmentCsv::row('ann@example.com', 'B1'),
+            EnrolmentCsv::row('bob@example.com'),
         );
 
-        $diff = $this->diff(self::row('ann@example.com', 'A1'));
+        $diff = $this->diff(EnrolmentCsv::row('ann@example.com', 'A1'));
 
         self::assertSame(['ann@example.com B1' => null, 'bob@example.com ENG120' => null], $this->removals($diff));
         self::assertNull($diff->olderFileWarning());
@@ -209,12 +210,16 @@ final class DiffTest extends TestCase
 
     public function testAnEnrolmentInASkippedOrConflictingRowIsNotRemoved(): void
     {
-        $this->store(self::row('ann@example.com'), self::row('bob@example.com'), self::row('cat@example.com'));
+        $this->store(
+            EnrolmentCsv::row('ann@example.com'),
+            EnrolmentCsv::row('bob@example.com'),
+            EnrolmentCsv::row('cat@example.com'),
+        );
 
         $diff = $this->diff(
-            self::row('ANN@example.com', ends: '2020-01-01'),
-            self::row('bob@example.com', role: 'student'),
-            self::row('bob@example.com', role: 'teacher'),
+            EnrolmentCsv::row('ANN@example.com', ends: '2020-01-01'),
+            EnrolmentCsv::row('bob@example.com', role: 'student'),
+            EnrolmentCsv::row('bob@example.com', role: 'teacher'),
         );
 
         self::assertSame(['cat@example.com ENG120' => null], $this->removals($diff));
@@ -224,9 +229,9 @@ final class DiffTest extends TestCase
     #[TestWith(['', 'no value for email'])]
     public function testAnUnknownEmailBlocksRemovalsForItsCourseOnly(string $email, string $problem): void
     {
-        $this->store(self::row('ann@example.com', 'A1'), self::row('bob@example.com', 'B1'));
+        $this->store(EnrolmentCsv::row('ann@example.com', 'A1'), EnrolmentCsv::row('bob@example.com', 'B1'));
 
-        $diff = $this->diff(self::row('cat@example.com', 'C1'), self::row($email, 'A1'));
+        $diff = $this->diff(EnrolmentCsv::row('cat@example.com', 'C1'), EnrolmentCsv::row($email, 'A1'));
 
         self::assertSame(
             ['ann@example.com A1' => "line 2: {$problem}", 'bob@example.com B1' => null],
@@ -240,9 +245,9 @@ final class DiffTest extends TestCase
         . 'ends_at, status, source_updated_at'])]
     public function testARowWithoutAReadableCourseBlocksAllRemovals(string $record, string $problem): void
     {
-        $this->store(self::row('ann@example.com', 'A1'), self::row('bob@example.com', 'B1'));
+        $this->store(EnrolmentCsv::row('ann@example.com', 'A1'), EnrolmentCsv::row('bob@example.com', 'B1'));
 
-        $diff = $this->diff(self::row('cat@example.com', 'C1'), $record);
+        $diff = $this->diff(EnrolmentCsv::row('cat@example.com', 'C1'), $record);
 
         self::assertSame(
             ['ann@example.com A1' => "line 2: {$problem}", 'bob@example.com B1' => "line 2: {$problem}"],
@@ -253,14 +258,14 @@ final class DiffTest extends TestCase
     public function testImportingAnOlderFileKeepsNewerEnrolments(): void
     {
         $monday = [
-            self::row('ann@example.com', updated: '2026-02-09'),
-            self::row('bob@example.com', updated: '2026-02-09'),
+            EnrolmentCsv::row('ann@example.com', updated: '2026-02-09'),
+            EnrolmentCsv::row('bob@example.com', updated: '2026-02-09'),
         ];
         $this->store(...$monday);
         $this->store(
             $monday[0],
-            self::row('cat@example.com', updated: '2026-02-10'),
-            self::row('dan@example.com', updated: '2026-02-10'),
+            EnrolmentCsv::row('cat@example.com', updated: '2026-02-10'),
+            EnrolmentCsv::row('dan@example.com', updated: '2026-02-10'),
         );
 
         $diff = $this->diff(...$monday);
@@ -279,11 +284,11 @@ final class DiffTest extends TestCase
 
     public function testARejectedRowCanStillShowThatTheFileIsNewer(): void
     {
-        $this->store(self::row('ann@example.com', updated: '2026-02-10'));
+        $this->store(EnrolmentCsv::row('ann@example.com', updated: '2026-02-10'));
 
         $diff = $this->diff(
-            self::row('bob@example.com', updated: '2026-02-09'),
-            self::row('cat@example.com', ends: '2020-01-01', updated: '2026-02-11'),
+            EnrolmentCsv::row('bob@example.com', updated: '2026-02-09'),
+            EnrolmentCsv::row('cat@example.com', ends: '2020-01-01', updated: '2026-02-11'),
         );
 
         self::assertSame(['ann@example.com ENG120' => null], $this->removals($diff));
@@ -291,9 +296,9 @@ final class DiffTest extends TestCase
 
     public function testAFileOfUnknownAgeRemovesNothing(): void
     {
-        $this->store(self::row('ann@example.com'));
+        $this->store(EnrolmentCsv::row('ann@example.com'));
 
-        $diff = $this->diff(self::row('bob@example.com', updated: 'yesterday'));
+        $diff = $this->diff(EnrolmentCsv::row('bob@example.com', updated: 'yesterday'));
 
         self::assertSame(
             ['ann@example.com ENG120' => 'no row in the file has a readable source_updated_at'],
@@ -303,7 +308,7 @@ final class DiffTest extends TestCase
 
     public function testKeepsCharactersThatAreSpecialToCopy(): void
     {
-        $this->store(self::row('ann@example.com', 'A\\N	\\t"1"'));
+        $this->store(EnrolmentCsv::row('ann@example.com', 'A\\N	\\t"1"'));
 
         self::assertSame(
             'A\\N	\\t"1"',
@@ -311,29 +316,16 @@ final class DiffTest extends TestCase
         );
     }
 
-    private static function row(
-        string $email,
-        string $course = 'ENG120',
-        string $role = 'student',
-        string $status = 'active',
-        string $starts = '2026-03-11',
-        string $ends = '2026-11-11',
-        string $updated = '2026-02-11',
-        string $name = 'Ann,Lee',
-    ): string {
-        return "{$email},{$name},{$course},{$role},{$starts}T09:00:00,{$ends}T17:00:00,{$status},{$updated}T08:00:00";
-    }
-
     private function diff(string ...$records): Diff
     {
-        file_put_contents($this->path, self::HEADER . "\n" . implode("\n", $records) . "\n");
+        EnrolmentCsv::write($this->path, ...$records);
 
         return $this->diffFile($this->path);
     }
 
     private function diffSample(): Diff
     {
-        return $this->diffFile(dirname(__DIR__, 2) . '/sample/enrolments_sample.csv');
+        return $this->diffFile(self::SAMPLE);
     }
 
     private function diffFile(string $path): Diff
@@ -347,39 +339,14 @@ final class DiffTest extends TestCase
 
     private function store(string ...$records): void
     {
-        $this->storeAccepted($this->diff(...$records));
+        EnrolmentCsv::write($this->path, ...$records);
+        $this->storeFile($this->path);
     }
 
-    /**
-     * Stands in for applying the import, which Task 8 adds.
-     */
-    private function storeAccepted(Diff $diff): void
+    private function storeFile(string $path): void
     {
-        $this->schema->pdo->exec(<<<'SQL'
-            INSERT INTO people (email, first_name, last_name, source_updated_at)
-            SELECT email, first_name, last_name, source_updated_at FROM import_rows WHERE supplies_name
-            ON CONFLICT (email) DO UPDATE
-            SET first_name = excluded.first_name,
-                last_name = excluded.last_name,
-                source_updated_at = excluded.source_updated_at;
-
-            INSERT INTO enrolments
-            SELECT people.id, course_code, role, starts_at, ends_at, status, import_rows.source_updated_at
-            FROM import_rows JOIN people USING (email)
-            WHERE action IN ('create', 'update')
-            ON CONFLICT (person_id, course_code) DO UPDATE
-            SET role = excluded.role,
-                starts_at = excluded.starts_at,
-                ends_at = excluded.ends_at,
-                status = excluded.status,
-                source_updated_at = excluded.source_updated_at;
-
-            DELETE FROM enrolments USING import_removals removed
-            WHERE removed.skipped_because IS NULL
-              AND enrolments.person_id = removed.person_id
-              AND enrolments.course_code = removed.course_code
-            SQL);
-        $this->schema->pdo->commit();
+        new Importer($this->schema->pdo)->apply($path, static function (): void {
+        });
     }
 
     /**
