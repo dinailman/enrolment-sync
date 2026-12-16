@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Csv;
+
+use Generator;
+
+/**
+ * Reads an enrolment CSV one record at a time, so memory use doesn't grow with the file.
+ */
+final readonly class EnrolmentCsvReader
+{
+    /** Far longer than a real record. Stops a broken file from filling the memory. */
+    private const int MAX_RECORD_BYTES = 65_536;
+
+    private const string UTF8_BOM = "\xEF\xBB\xBF";
+    private const array UTF16_BOMS = ["\xFF\xFE", "\xFE\xFF"];
+
+    public function __construct(private string $path)
+    {
+    }
+
+    /**
+     * File-level errors are thrown before the first row, except when reading fails part-way.
+     *
+     * @return Generator<int, CsvRow>
+     * @throws CsvFileError
+     */
+    public function rows(): Generator
+    {
+        $handle = $this->open();
+
+        try {
+            $this->skipByteOrderMark($handle);
+            $firstLine = $this->nextLine($handle) ?? throw new CsvFileError('The file is empty');
+            $header = CsvHeader::fromLine($firstLine);
+            $number = 0;
+
+            while (($line = $this->nextLine($handle)) !== null) {
+                yield $this->readRow($handle, $header, ++$number, $line);
+            }
+
+            if ($number === 0) {
+                throw new CsvFileError('The file has a header but no data rows');
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @return resource
+     */
+    private function open()
+    {
+        if (!file_exists($this->path)) {
+            throw new CsvFileError("File not found: {$this->path}");
+        }
+
+        $handle = is_file($this->path) && is_readable($this->path) ? fopen($this->path, 'rb') : false;
+
+        if ($handle === false) {
+            throw new CsvFileError("File can't be read: {$this->path}");
+        }
+
+        return $handle;
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function skipByteOrderMark($handle): void
+    {
+        $start = (string) fread($handle, 3);
+
+        if (in_array(substr($start, 0, 2), self::UTF16_BOMS, true)) {
+            throw new CsvFileError('The file is UTF-16. Please export it as UTF-8');
+        }
+
+        if ($start !== self::UTF8_BOM) {
+            rewind($handle);
+        }
+    }
+
+    /**
+     * Blank lines are not records, so they are skipped and not counted.
+     *
+     * @param resource $handle
+     */
+    private function nextLine($handle): ?string
+    {
+        do {
+            $line = $this->fetch($handle);
+        } while ($line !== null && trim($line, " \r\n") === '');
+
+        return $line;
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function fetch($handle): ?string
+    {
+        $line = fgets($handle, self::MAX_RECORD_BYTES + 1);
+
+        if ($line !== false) {
+            return $line;
+        }
+
+        // Treating a failed read as the end of the file would make the remaining rows look removed.
+        return feof($handle) ? null : throw new CsvFileError("Reading the file failed: {$this->path}");
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function readRow($handle, CsvHeader $header, int $number, string $line): CsvRow
+    {
+        if ($this->isCutOff($line)) {
+            while ($line !== null && $this->isCutOff($line)) {
+                $line = $this->fetch($handle);
+            }
+
+            return CsvRow::malformed($number, 'line is too long');
+        }
+
+        $nextLineAt = (int) ftell($handle);
+        $record = $this->completeRecord($handle, $header->delimiter, $line);
+        $fields = $record === null ? [] : $this->split($record, $header->delimiter);
+
+        if (count($fields) !== $header->width) {
+            // The record may have swallowed the lines after it, so read those again as their own records.
+            fseek($handle, $nextLineAt);
+
+            return CsvRow::malformed($number, $record === null
+                ? 'a quote is not closed'
+                : sprintf('expected %d fields, found %d', $header->width, count($fields)));
+        }
+
+        if (!mb_check_encoding($record, 'UTF-8')) {
+            return CsvRow::malformed($number, 'not valid UTF-8');
+        }
+
+        if (str_contains($record, "\0")) {
+            return CsvRow::malformed($number, 'contains a NUL character');
+        }
+
+        return CsvRow::readable($number, $header->nameFields($fields));
+    }
+
+    private function isCutOff(string $line): bool
+    {
+        return strlen($line) === self::MAX_RECORD_BYTES && !str_ends_with($line, "\n");
+    }
+
+    /**
+     * Adds the following lines while a quoted field is still open.
+     *
+     * @param resource $handle
+     * @return string|null Null when the quote is never properly closed
+     */
+    private function completeRecord($handle, string $delimiter, string $line): ?string
+    {
+        if (!$this->hasOpenQuote($line, $delimiter)) {
+            return $line;
+        }
+
+        $record = $line;
+
+        do {
+            $next = $this->fetch($handle);
+
+            if ($next === null || strlen($record) + strlen($next) > self::MAX_RECORD_BYTES) {
+                return null;
+            }
+
+            $record .= $next;
+            // Only a line with a quote in it can close the field.
+        } while (!str_contains($next, '"') || $this->hasOpenQuote($record, $delimiter));
+
+        return $this->isStrictlyQuoted($record, $delimiter) ? $record : null;
+    }
+
+    private function hasOpenQuote(string $record, string $delimiter): bool
+    {
+        // Inside an open quote a delimiter is just text, so adding one doesn't add a field.
+        return str_contains($record, '"')
+            && count($this->split($record . $delimiter, $delimiter)) === count($this->split($record, $delimiter));
+    }
+
+    /**
+     * Whether every closing quote is followed by a delimiter or the end of the record.
+     *
+     * If not, the quote that seemed to close a field really opens one in a later record.
+     */
+    private function isStrictlyQuoted(string $record, string $delimiter): bool
+    {
+        $field = '(?: *+"(?:[^"]++|"")*+" *+|(?! *")[^' . $delimiter . '\r\n]*+)';
+
+        return preg_match("/\\A{$field}(?:{$delimiter}{$field})*+\\r?\\n?\\z/", $record) === 1;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function split(string $record, string $delimiter): array
+    {
+        return array_map(strval(...), str_getcsv(rtrim($record, "\r\n"), $delimiter, '"', ''));
+    }
+}
