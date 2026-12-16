@@ -55,6 +55,7 @@ Where the brief is unclear, silent or contradicts itself, this file records what
 - **Brief says:** silent. There is no reason code for a malformed row, such as one with the wrong number of fields.
 - **Options:** (a) `skip` with `missing_field`; (b) reject the whole file.
 - **Choice:** (a). The text output states the real problem, for example "expected 10 fields, found 9".
+- **Empty extra fields:** some exports end rows with extra delimiters. Empty extra fields at the end are dropped, and the row is accepted if it is then valid. If it isn't, it counts as malformed, because an unquoted comma such as `Lee, Jr` can shift every value into the wrong column.
 - **Why:** it keeps to the brief's exact list of codes, and one bad row doesn't block the rest of the file.
 
 ## D16 A header but no data rows

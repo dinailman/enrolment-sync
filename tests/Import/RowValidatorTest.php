@@ -176,6 +176,29 @@ final class RowValidatorTest extends TestCase
         self::assertEquals(new RejectedRow(Reason::MissingField, 'not valid UTF-8', null, null), $result);
     }
 
+    public function testAnEmptyExtraFieldIsHarmlessInAValidRow(): void
+    {
+        $row = CsvRow::readable(1, self::VALID, 'expected 10 fields, found 11');
+
+        self::assertInstanceOf(Enrolment::class, RowValidator::validate($row));
+    }
+
+    public function testValuesShiftedByAnUnquotedCommaAreNotTrusted(): void
+    {
+        // "Lee, Jr" without quotes moves every later value one column, which pushes out an empty note.
+        $path = (string) tempnam(sys_get_temp_dir(), 'csv');
+        file_put_contents($path, implode(',', array_keys(self::VALID)) . ",notes\n"
+            . "ann@example.com,Ann,Lee, Jr,ENG120,student,2026-03-11T09:00,2026-11-11T17:00,active,2026-02-11T08:00,\n");
+
+        $results = array_map(RowValidator::validate(...), iterator_to_array(new EnrolmentCsvReader($path)->rows()));
+        unlink($path);
+
+        self::assertEquals(
+            [new RejectedRow(Reason::MissingField, 'expected 10 fields, found 11', null, null)],
+            $results,
+        );
+    }
+
     public function testARejectedRowStillSaysWhoseEnrolmentItWas(): void
     {
         $noName = $this->rejection(['email' => 'ANN@example.com', 'last_name' => '']);

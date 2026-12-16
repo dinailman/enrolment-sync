@@ -134,7 +134,7 @@ final class EnrolmentCsvReaderTest extends TestCase
     }
 
     #[TestWith(['a@example.com,Ann,Lee', 'expected 10 fields, found 3'])]
-    #[TestWith(['a@example.com,Ann,Lee,Jr,ENG120,student,s,e,active,u,', 'expected 10 fields, found 11'])]
+    #[TestWith(['a@example.com,Ann,Lee,Jr,ENG120,student,s,e,active,u,note', 'expected 10 fields, found 11'])]
     #[TestWith(["a@example.com,Ren\xE9,Lee,ENG120,student,s,e,active,u,", 'not valid UTF-8'])]
     #[TestWith(["a@example.com,A\0nn,Lee,ENG120,student,s,e,active,u,", 'contains a NUL character'])]
     public function testReportsAMalformedRowAndCarriesOn(string $record, string $problem): void
@@ -145,6 +145,18 @@ final class EnrolmentCsvReaderTest extends TestCase
         self::assertSame([null, $problem, null], array_column($rows, 'problem'));
         self::assertSame([], $rows[1]->values);
         self::assertSame('last@example.com', $rows[2]->values['email']);
+    }
+
+    public function testIgnoresEmptyExtraFieldsAtTheEndOfARow(): void
+    {
+        $rows = $this->readRecords(
+            $this->record('a@example.com') . ',,',
+            $this->record('b@example.com') . ', ,""',
+            $this->record('c@example.com') . ',,x',
+        );
+
+        self::assertSame([null, null, 'expected 10 fields, found 12'], array_column($rows, 'problem'));
+        self::assertSame(['a@example.com', 'b@example.com'], $this->column(array_slice($rows, 0, 2), 'email'));
     }
 
     public function testReportsAnEndlessLineAndCarriesOn(): void

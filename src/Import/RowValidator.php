@@ -13,11 +13,22 @@ final class RowValidator
 {
     public static function validate(CsvRow $row): Enrolment|RejectedRow
     {
-        if ($row->problem !== null) {
-            return new RejectedRow(Reason::MissingField, $row->problem, null, null);
+        $result = $row->problem === null ? self::validateValues($row->values) : null;
+
+        if ($result instanceof Enrolment || ($result !== null && $row->doubt === null)) {
+            return $result;
         }
 
-        $values = array_map(mb_trim(...), $row->values);
+        // Nothing in this row can be trusted, not even whose enrolment it is.
+        return new RejectedRow(Reason::MissingField, $row->problem ?? (string) $row->doubt, null, null);
+    }
+
+    /**
+     * @param array<string, string> $values
+     */
+    private static function validateValues(array $values): Enrolment|RejectedRow
+    {
+        $values = array_map(mb_trim(...), $values);
         $email = self::normaliseEmail($values['email']);
         $courseCode = $values['course_code'] === '' ? null : $values['course_code'];
         $reject = static fn (Reason $reason, string $problem): RejectedRow

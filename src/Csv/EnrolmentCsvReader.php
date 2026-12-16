@@ -129,13 +129,20 @@ final readonly class EnrolmentCsvReader
         $record = $this->completeRecord($handle, $header->delimiter, $line);
         $fields = $record === null ? [] : $this->split($record, $header->delimiter);
 
+        $fieldCountProblem = count($fields) === $header->width
+            ? null
+            : sprintf('expected %d fields, found %d', $header->width, count($fields));
+
+        // Some exports end rows with extra delimiters, so empty extra fields are dropped.
+        while (count($fields) > $header->width && trim($fields[array_key_last($fields)]) === '') {
+            array_pop($fields);
+        }
+
         if (count($fields) !== $header->width) {
             // The record may have swallowed the lines after it, so read those again as their own records.
             fseek($handle, $nextLineAt);
 
-            return CsvRow::malformed($number, $record === null
-                ? 'a quote is not closed'
-                : sprintf('expected %d fields, found %d', $header->width, count($fields)));
+            return CsvRow::malformed($number, $record === null ? 'a quote is not closed' : (string) $fieldCountProblem);
         }
 
         if (!mb_check_encoding($record, 'UTF-8')) {
@@ -146,7 +153,7 @@ final readonly class EnrolmentCsvReader
             return CsvRow::malformed($number, 'contains a NUL character');
         }
 
-        return CsvRow::readable($number, $header->nameFields($fields));
+        return CsvRow::readable($number, $header->nameFields($fields), $fieldCountProblem);
     }
 
     private function isCutOff(string $line): bool
