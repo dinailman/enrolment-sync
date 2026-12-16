@@ -4,7 +4,13 @@
 declare(strict_types=1);
 
 use EnrolmentSync\Cli\Application;
+use EnrolmentSync\Database\Database;
+use EnrolmentSync\Database\DatabaseConfig;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-exit((new Application())->run(array_slice($argv, 1), STDOUT, STDERR));
+$application = new Application(
+    static fn (): PDO => Database::connect(DatabaseConfig::fromEnvironment(getenv())),
+);
+
+exit($application->run(array_slice($argv, 1), STDOUT, STDERR));
