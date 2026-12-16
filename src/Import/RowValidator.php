@@ -20,7 +20,7 @@ final class RowValidator
         }
 
         // Nothing in this row can be trusted, not even whose enrolment it is.
-        return new RejectedRow(Reason::MissingField, $row->problem ?? (string) $row->doubt, null, null);
+        return new RejectedRow(Reason::MissingField, $row->problem ?? (string) $row->doubt, null, null, null);
     }
 
     /**
@@ -31,8 +31,13 @@ final class RowValidator
         $values = array_map(mb_trim(...), $values);
         $email = self::normaliseEmail($values['email']);
         $courseCode = $values['course_code'] === '' ? null : $values['course_code'];
-        $reject = static fn (Reason $reason, string $problem): RejectedRow
-            => new RejectedRow($reason, $problem, $email, $courseCode);
+        $reject = static fn (Reason $reason, string $problem): RejectedRow => new RejectedRow(
+            $reason,
+            $problem,
+            $email,
+            $courseCode,
+            LocalTime::toUtc($values['source_updated_at']),
+        );
 
         $empty = array_keys($values, '', true);
 
