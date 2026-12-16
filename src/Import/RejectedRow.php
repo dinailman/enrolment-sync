@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EnrolmentSync\Import;
+
+/**
+ * A row that failed validation.
+ */
+final readonly class RejectedRow
+{
+    /**
+     * @param string $problem What is wrong, for people to read
+     * @param string|null $email Normalised, or null when it is empty, invalid or unreadable
+     * @param string|null $courseCode Normalised, or null when it is empty or unreadable
+     */
+    public function __construct(
+        public Reason $reason,
+        public string $problem,
+        public ?string $email,
+        public ?string $courseCode,
+    ) {
+    }
+}
