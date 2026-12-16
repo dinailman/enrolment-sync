@@ -53,7 +53,8 @@ final readonly class Diff
                 ends_at           timestamptz,
                 status            text,
                 source_updated_at timestamptz,
-                supplies_name     boolean NOT NULL DEFAULT false
+                supplies_name     boolean NOT NULL DEFAULT false,
+                changes           text[]  NOT NULL DEFAULT '{}'
             ) ON COMMIT DROP
             SQL);
         $this->pdo->exec(<<<'SQL'
@@ -80,11 +81,19 @@ final readonly class Diff
     }
 
     /**
-     * @return Generator<int, RowResult> One result per data row, in line order
+     * @param Action ...$actions Only rows with one of these actions, or every row when left out
+     * @return Generator<int, RowResult> In line order
      */
-    public function rows(): Generator
+    public function rows(Action ...$actions): Generator
     {
-        $rows = $this->pdo->query('SELECT line, action, reason, problem FROM import_rows ORDER BY line');
+        $values = array_map(static fn (Action $action): string => "'{$action->value}'", $actions);
+        $filter = $values === [] ? '' : 'WHERE action IN (' . implode(', ', $values) . ')';
+        $rows = $this->pdo->query(<<<SQL
+            SELECT line, action, reason, problem, array_to_string(changes, ',') AS changes
+            FROM import_rows
+            {$filter}
+            ORDER BY line
+            SQL);
 
         while (($row = $rows->fetch(PDO::FETCH_ASSOC)) !== false) {
             yield new RowResult(
@@ -92,6 +101,7 @@ final readonly class Diff
                 Action::from($row['action']),
                 Reason::from($row['reason']),
                 $row['problem'],
+                $row['changes'] === '' ? [] : explode(',', $row['changes']),
             );
         }
     }
@@ -125,6 +135,18 @@ final readonly class Diff
         while (($row = $rows->fetch(PDO::FETCH_ASSOC)) !== false) {
             yield new Removal($row['email'], $row['course_code'], Role::from($row['role']), $row['skipped_because']);
         }
+    }
+
+    /**
+     * @return array{removed: int, skipped: int}
+     */
+    public function removalCounts(): array
+    {
+        return $this->pdo->query(<<<'SQL'
+            SELECT count(*) FILTER (WHERE skipped_because IS NULL) AS removed,
+                   count(*) FILTER (WHERE skipped_because IS NOT NULL) AS skipped
+            FROM import_removals
+            SQL)->fetch(PDO::FETCH_ASSOC);
     }
 
     public function olderFileWarning(): ?string
@@ -279,24 +301,33 @@ final readonly class Diff
             compared AS (
                 SELECT r.line,
                        e.person_id IS NULL AS is_new,
-                       (r.role, r.starts_at, r.ends_at, r.status, r.source_updated_at)
-                           IS DISTINCT FROM (e.role, e.starts_at, e.ends_at, e.status, e.source_updated_at)
-                           AS enrolment_differs,
-                       newest.line IS NOT NULL
-                           AND (p.id IS NULL OR r.source_updated_at >= p.source_updated_at) AS supplies_name,
-                       (r.first_name, r.last_name) IS DISTINCT FROM (p.first_name, p.last_name) AS name_differs
+                       names.supplied,
+                       array_remove(ARRAY[
+                           CASE WHEN names.supplied AND r.first_name <> p.first_name THEN 'first_name' END,
+                           CASE WHEN names.supplied AND r.last_name <> p.last_name THEN 'last_name' END,
+                           CASE WHEN r.role <> e.role THEN 'role' END,
+                           CASE WHEN r.starts_at <> e.starts_at THEN 'starts_at' END,
+                           CASE WHEN r.ends_at <> e.ends_at THEN 'ends_at' END,
+                           CASE WHEN r.status <> e.status THEN 'status' END,
+                           CASE WHEN r.source_updated_at <> e.source_updated_at THEN 'source_updated_at' END
+                       ], NULL) AS changes
                 FROM import_rows r
                 LEFT JOIN newest_per_person newest ON newest.line = r.line
                 LEFT JOIN people p ON p.email = r.email
                 LEFT JOIN enrolments e ON e.person_id = p.id AND e.course_code = r.course_code
+                CROSS JOIN LATERAL (
+                    SELECT newest.line IS NOT NULL
+                        AND (p.id IS NULL OR r.source_updated_at >= p.source_updated_at) AS supplied
+                ) names
                 WHERE r.action IS NULL
             )
             UPDATE import_rows
             SET action = CASE WHEN is_new THEN 'create'
-                              WHEN enrolment_differs OR (compared.supplies_name AND name_differs) THEN 'update'
+                              WHEN compared.changes <> '{}' THEN 'update'
                               ELSE 'unchanged' END,
                 reason = 'ok',
-                supplies_name = compared.supplies_name
+                supplies_name = compared.supplied,
+                changes = CASE WHEN is_new THEN '{}' ELSE compared.changes END
             FROM compared
             WHERE compared.line = import_rows.line
             SQL);

@@ -122,22 +122,42 @@ final class DiffTest extends TestCase
     /**
      * @param array<string, string> $change
      */
-    #[TestWith([[], 'unchanged ok'])]
-    #[TestWith([['role' => 'teacher'], 'update ok'])]
-    #[TestWith([['status' => 'suspended'], 'update ok'])]
-    #[TestWith([['starts' => '2026-03-12'], 'update ok'])]
-    #[TestWith([['ends' => '2026-11-12'], 'update ok'])]
-    #[TestWith([['name' => 'Anne,Lee'], 'update ok'])]
-    #[TestWith([['updated' => '2026-02-12'], 'update ok'])]
-    #[TestWith([['updated' => '2026-02-10'], 'skip stale_source'])]
-    #[TestWith([['updated' => '2026-02-10', 'role' => 'teacher', 'name' => 'Anne,Lee'], 'skip stale_source'])]
-    public function testComparesARowWithTheStoredEnrolment(array $change, string $expected): void
+    #[TestWith([[], 'unchanged ok', ''])]
+    #[TestWith([['name' => 'Anne,Lee'], 'update ok', 'first_name'])]
+    #[TestWith([['name' => 'Ann,Leigh'], 'update ok', 'last_name'])]
+    #[TestWith([['role' => 'teacher'], 'update ok', 'role'])]
+    #[TestWith([['starts' => '2026-03-12'], 'update ok', 'starts_at'])]
+    #[TestWith([['ends' => '2026-11-12'], 'update ok', 'ends_at'])]
+    #[TestWith([['status' => 'suspended'], 'update ok', 'status'])]
+    #[TestWith([['updated' => '2026-02-12'], 'update ok', 'source_updated_at'])]
+    #[TestWith([
+        ['updated' => '2026-02-12', 'role' => 'teacher', 'name' => 'Anne,Lee'],
+        'update ok',
+        'first_name role source_updated_at',
+    ])]
+    #[TestWith([['updated' => '2026-02-10'], 'skip stale_source', ''])]
+    #[TestWith([['updated' => '2026-02-10', 'role' => 'teacher', 'name' => 'Anne,Lee'], 'skip stale_source', ''])]
+    public function testComparesARowWithTheStoredEnrolment(array $change, string $expected, string $changes): void
     {
         $this->store(self::row('ann@example.com', updated: '2026-02-11'));
 
+        $diff = $this->diff(self::row('ann@example.com', ...($change + ['updated' => '2026-02-11'])));
+
+        self::assertSame(["1 {$expected}"], $this->results($diff));
+        self::assertSame($changes, implode(' ', $diff->rows()->current()->changes));
+    }
+
+    public function testOnlyTheRowThatSuppliesTheNameReportsItAsChanged(): void
+    {
+        $this->store(
+            self::row('ann@example.com', 'A1', updated: '2026-02-11'),
+            self::row('ann@example.com', 'B1', updated: '2026-02-12'),
+        );
+
         $this->assertResults(
-            ["1 {$expected}"],
-            self::row('ann@example.com', ...($change + ['updated' => '2026-02-11'])),
+            ['1 unchanged ok', '2 update ok'],
+            self::row('ann@example.com', 'A1', name: 'Anne,Lee', updated: '2026-02-11'),
+            self::row('ann@example.com', 'B1', name: 'Anna,Lee', updated: '2026-02-12'),
         );
     }
 

@@ -169,6 +169,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Brief says:** silent on whether that counts as a change.
 - **Options:** (a) `update`, and store the new date; (b) `unchanged`, and keep the old date.
 - **Choice:** (a).
+- **Choice in the preview:** every updated row lists the fields that change, so these rows read "only source_updated_at".
 - **Why:** with the old date still stored, a file from in between could later overwrite newer data.
 
 ## D26 Extra columns, and how columns are found
