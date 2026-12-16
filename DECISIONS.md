@@ -195,3 +195,22 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) the second one waits for the first; (b) it fails at once; (c) it waits, but not for ever.
 - **Choice:** (c). Every import takes the same PostgreSQL advisory lock first, so imports run one at a time. After 30 seconds of waiting, an import stops with "another import is running, try again" and changes nothing. The comparison with stored data is made after getting the lock, in the same transaction, and never before.
 - **Why:** both imports normally finish, and the second one compares against what the first one stored. A comparison made before waiting could be out of date. Dry runs don't take the lock, because they change nothing.
+
+## D30 Where the API keeps a preview
+- **Brief says:** silent. Paging through a preview and downloading its rejects need the result to be kept somewhere.
+- **Options:** (a) files on disk; (b) extra database tables; (c) compare the file again for every request.
+- **Choice:** (a). Each upload gets its own folder in `uploads/`, which git ignores, with the file and its result. The folder's name is random, and is the preview's id.
+- **Why:** a preview then writes nothing to the database, just like a dry run, and a page loads in well under a second, while comparing a large file takes more than ten.
+- **Limit:** previews are not deleted automatically, and they hold personal data.
+
+## D31 Applying a preview
+- **Brief says:** refuse to apply if the uploaded file changed since the preview. It doesn't mention stored data that changed.
+- **Options:** (a) check only the file; (b) also check that the import would still do what was previewed.
+- **Choice:** (b). After getting the lock, the comparison is made again (D29). If any row or removal has a different outcome than in the preview, the API answers 409 "data changed since your preview, preview again" and changes nothing. A changed file is a 409 as well.
+- **Why:** people approve what they saw, so nothing else may happen. It also means that applying the same preview twice does nothing the second time.
+
+## D32 What rejects.csv contains
+- **Brief says:** the original columns plus `line`, `action` and `reason`, for every skipped and conflict row. It doesn't say what to do with rows that can't be read.
+- **Options:** (a) leave those rows out; (b) include them as well as possible.
+- **Choice:** (b), with one more column, `problem`, that says what is wrong. Original values and extra columns are kept as they were. Missing fields are left empty, and extra fields are joined into the last original column. Bytes that aren't valid UTF-8 are replaced.
+- **Why:** no rejected row may go unreported, and `missing_field` alone doesn't explain a malformed row.
