@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-sync}
       POSTGRES_DB: ${DB_NAME:-sync}
     ports:
-      - "5432:5432"
+      - "${DB_HOST_PORT:-5432}:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:
@@ -34,7 +34,7 @@ services:
       setup:
         condition: service_completed_successfully
     ports:
-      - "8080:8080"
+      - "${API_HOST_PORT:-8080}:8080"
     command: ["php", "-S", "0.0.0.0:8080", "-t", "public"]
 
   # Runs once and exits: installs the PHP packages and creates the tables.
@@ -55,7 +55,7 @@ services:
     volumes:
       - ./:/app
     ports:
-      - "5173:5173"
+      - "${WEB_HOST_PORT:-5173}:5173"
     command: ["sh", "-c", "npm install && exec npx vite --host 0.0.0.0"]
 
 volumes:
