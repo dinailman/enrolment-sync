@@ -55,6 +55,8 @@ final class ImportPreviewTest extends TestCase
             ['line' => 2, 'action' => 'skip', 'reason' => 'invalid_email'],
             ['line' => 3, 'action' => 'create', 'reason' => 'ok'],
         ]], json_decode($sync->stdout, true, flags: JSON_THROW_ON_ERROR));
+        self::assertStringEndsWith("]}\n", $sync->stdout);
+        self::assertSame(1, substr_count($sync->stdout, "\n"));
         $warning = self::OLDER_FILE_WARNING;
         self::assertSame(<<<TEXT
             {$warning}

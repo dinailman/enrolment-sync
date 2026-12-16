@@ -7,7 +7,7 @@ namespace EnrolmentSync\Cli;
 use EnrolmentSync\Import\Diff;
 
 /**
- * The machine-readable result: exactly {"rows":[...]}, written row by row.
+ * The machine-readable result: exactly {"rows":[...]} and a newline, written row by row.
  */
 final readonly class JsonReport
 {
@@ -27,6 +27,6 @@ final readonly class JsonReport
             $separator = ',';
         }
 
-        $this->output->write(']}');
+        $this->output->write("]}\n");
     }
 }

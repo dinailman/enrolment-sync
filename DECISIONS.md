@@ -183,3 +183,9 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) create the tables when Docker Compose starts; (b) treat missing tables as empty ones; (c) only explain in the README how to create them.
 - **Choice:** (a). A one-off `setup` service installs the PHP packages and runs `create-schema`, and the api starts after it. Outside Docker, a missing table gives an error that names the command to run.
 - **Why:** the dry run then works straight after `docker compose up`, and a dry run never has to create anything.
+
+## D28 A newline after the JSON output
+- **Brief says:** the dry run prints JSON in "exactly this shape".
+- **Options:** (a) end the output right after the last `}`; (b) add a final newline.
+- **Choice:** (b). "Exactly this shape" is read as the JSON structure: the same keys in the same order, and nothing else on stdout.
+- **Why:** CLI output normally ends with a newline, and JSON allows whitespace after the value (RFC 8259).
