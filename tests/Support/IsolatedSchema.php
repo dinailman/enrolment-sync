@@ -27,6 +27,14 @@ final readonly class IsolatedSchema
         return new self($pdo, $name);
     }
 
+    /**
+     * @return array<string, string> Makes another process use this schema too
+     */
+    public function environment(): array
+    {
+        return ['PGOPTIONS' => "-c search_path={$this->name}"] + getenv();
+    }
+
     public function drop(): void
     {
         $this->pdo->exec("DROP SCHEMA {$this->name} CASCADE");

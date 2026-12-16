@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace EnrolmentSync\Cli;
 
 use Closure;
+use EnrolmentSync\Csv\CsvFileError;
 use EnrolmentSync\Database\ConfigurationError;
 use EnrolmentSync\Database\Schema;
-use PDO;
+use EnrolmentSync\Import\Diff;
+use EnrolmentSync\Import\Importer;
 use PDOException;
+use Pdo\Pgsql;
 
 final class Application
 {
@@ -16,15 +19,21 @@ final class Application
         Usage: php bin/sync <command> [options]
 
         Commands:
-          create-schema  Create the database tables (safe to run twice)
+          create-schema    Create the database tables (safe to run twice)
+          import           Import a CSV file
+
+        Options for import:
+          --file <csv>     The file to import (required)
+          --dry-run        Show what would change, without changing anything
+          --format <name>  text (default) or json
 
         Options:
-          -h, --help     Show this help
+          -h, --help       Show this help
 
         TEXT;
 
     /**
-     * @param Closure(): PDO $connect Called only by commands that need the database
+     * @param Closure(): Pgsql $connect Called only by commands that need the database
      */
     public function __construct(private readonly Closure $connect)
     {
@@ -38,35 +47,75 @@ final class Application
      */
     public function run(array $args, $stdout, $stderr): int
     {
-        $command = $args[0] ?? '--help';
-
-        if ($command === '--help' || $command === '-h') {
-            fwrite($stdout, self::USAGE);
-
-            return 0;
-        }
+        $output = new Output($stdout);
+        $errors = new Output($stderr);
 
         try {
-            if ($command === 'create-schema') {
-                $tables = Schema::create(($this->connect)());
-                fwrite($stdout, 'Schema ready: ' . implode(', ', $tables) . "\n");
+            if ($args === [] || array_intersect(['-h', '--help'], $args) !== []) {
+                $output->write(self::USAGE);
 
                 return 0;
             }
-        } catch (ConfigurationError $error) {
-            fwrite($stderr, "Error: {$error->getMessage()}\n");
 
-            return 1;
+            $command = array_shift($args);
+
+            match ($command) {
+                'create-schema' => $this->createSchema($args, $output),
+                'import' => $this->import(ImportOptions::fromArguments($args), $output, $errors),
+                default => throw new UsageError("Unknown command: {$command}"),
+            };
+
+            return 0;
+        } catch (UsageError $error) {
+            fwrite($stderr, "{$error->getMessage()}\n\n" . self::USAGE);
+        } catch (ConfigurationError | CsvFileError | OutputError $error) {
+            fwrite($stderr, "Error: {$error->getMessage()}\n");
         } catch (PDOException $error) {
             // libpq messages can span several lines.
             $message = preg_replace('/\s+/', ' ', trim($error->getMessage()));
             fwrite($stderr, "Database error: {$message}\n");
-
-            return 1;
         }
 
-        fwrite($stderr, "Unknown command: {$command}\n\n" . self::USAGE);
-
         return 1;
+    }
+
+    /**
+     * @param list<string> $args
+     */
+    private function createSchema(array $args, Output $output): void
+    {
+        if ($args !== []) {
+            throw new UsageError("Unexpected argument: {$args[0]}");
+        }
+
+        $tables = Schema::create(($this->connect)());
+        $output->write('Schema ready: ' . implode(', ', $tables) . "\n");
+    }
+
+    private function import(ImportOptions $options, Output $output, Output $errors): void
+    {
+        if (!$options->dryRun) {
+            throw new UsageError("Applying an import isn't built yet. Use --dry-run.");
+        }
+
+        new Importer(($this->connect)())->preview(
+            $options->file,
+            static function (Diff $diff) use ($options, $output, $errors): void {
+                if ($options->format === Format::Text) {
+                    new TextReport($output)->writePreview($diff, $options->file);
+
+                    return;
+                }
+
+                $notes = new TextReport($errors);
+                $notes->writeWarning($diff);
+
+                if ($diff->removalCounts() !== ['removed' => 0, 'skipped' => 0]) {
+                    $notes->writeRemovals($diff);
+                }
+
+                new JsonReport($output)->write($diff);
+            },
+        );
     }
 }

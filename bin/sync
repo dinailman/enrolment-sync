@@ -6,11 +6,15 @@ declare(strict_types=1);
 use EnrolmentSync\Cli\Application;
 use EnrolmentSync\Database\Database;
 use EnrolmentSync\Database\DatabaseConfig;
+use Pdo\Pgsql;
+
+// PHP's own warnings go to stdout by default, where they would break the JSON output.
+ini_set('display_errors', 'stderr');
 
 require __DIR__ . '/../vendor/autoload.php';
 
 $application = new Application(
-    static fn (): PDO => Database::connect(DatabaseConfig::fromEnvironment(getenv())),
+    static fn (): Pgsql => Database::connect(DatabaseConfig::fromEnvironment(getenv())),
 );
 
 exit($application->run(array_slice($argv, 1), STDOUT, STDERR));

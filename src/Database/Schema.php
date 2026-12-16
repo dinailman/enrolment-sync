@@ -48,6 +48,21 @@ final class Schema
             SQL,
     ];
 
+    public static function exists(PDO $pdo): bool
+    {
+        $found = $pdo->prepare('SELECT to_regclass(?) IS NOT NULL');
+
+        foreach (array_keys(self::TABLES) as $table) {
+            $found->execute([$table]);
+
+            if ($found->fetchColumn() !== true) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
      * Creates any missing tables. Existing tables and their data are left alone.
      *
