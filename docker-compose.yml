@@ -32,7 +32,7 @@ services:
         condition: service_healthy
     ports:
       - "8080:8080"
-    command: ["php", "-S", "0.0.0.0:8080", "-t", "public"]
+    command: ["sh", "-c", "composer install --no-interaction && exec php -S 0.0.0.0:8080 -t public"]
 
   web:
     image: node:22
