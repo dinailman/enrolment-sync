@@ -15,25 +15,31 @@ final readonly class CsvRow
      * @param string|null $problem Why the record can't be read, or null when it can
      * @param string|null $doubt Set when empty extra fields were dropped: the problem to report if the
      *                           values turn out invalid, because they may then be in the wrong columns
+     * @param list<string> $fields Every field as written, including extra columns; may not be valid UTF-8
      */
     private function __construct(
         public int $line,
         public array $values,
         public ?string $problem,
-        public ?string $doubt = null,
+        public ?string $doubt,
+        public array $fields,
     ) {
     }
 
     /**
      * @param array<string, string> $values
+     * @param list<string> $fields
      */
-    public static function readable(int $line, array $values, ?string $doubt = null): self
+    public static function readable(int $line, array $values, ?string $doubt = null, array $fields = []): self
     {
-        return new self($line, $values, null, $doubt);
+        return new self($line, $values, null, $doubt, $fields);
     }
 
-    public static function malformed(int $line, string $problem): self
+    /**
+     * @param list<string> $fields
+     */
+    public static function malformed(int $line, string $problem, array $fields = []): self
     {
-        return new self($line, [], $problem);
+        return new self($line, [], $problem, null, $fields);
     }
 }

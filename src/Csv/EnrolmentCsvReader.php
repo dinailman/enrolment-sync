@@ -22,6 +22,21 @@ final readonly class EnrolmentCsvReader
     }
 
     /**
+     * @return list<string> Every column name as written, including extra columns
+     * @throws CsvFileError
+     */
+    public function columnNames(): array
+    {
+        $handle = $this->open();
+
+        try {
+            return $this->readHeader($handle)->names;
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
      * File-level errors are thrown before the first row, except when reading fails part-way.
      *
      * @return Generator<int, CsvRow>
@@ -32,9 +47,7 @@ final readonly class EnrolmentCsvReader
         $handle = $this->open();
 
         try {
-            $this->skipByteOrderMark($handle);
-            $firstLine = $this->nextLine($handle) ?? throw new CsvFileError('The file is empty');
-            $header = CsvHeader::fromLine($firstLine);
+            $header = $this->readHeader($handle);
             $number = 0;
 
             while (($line = $this->nextLine($handle)) !== null) {
@@ -65,6 +78,16 @@ final readonly class EnrolmentCsvReader
         }
 
         return $handle;
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private function readHeader($handle): CsvHeader
+    {
+        $this->skipByteOrderMark($handle);
+
+        return CsvHeader::fromLine($this->nextLine($handle) ?? throw new CsvFileError('The file is empty'));
     }
 
     /**
@@ -128,6 +151,7 @@ final readonly class EnrolmentCsvReader
         $nextLineAt = (int) ftell($handle);
         $record = $this->completeRecord($handle, $header->delimiter, $line);
         $fields = $record === null ? [] : $this->split($record, $header->delimiter);
+        $asWritten = $fields;
 
         $fieldCountProblem = count($fields) === $header->width
             ? null
@@ -142,18 +166,22 @@ final readonly class EnrolmentCsvReader
             // The record may have swallowed the lines after it, so read those again as their own records.
             fseek($handle, $nextLineAt);
 
-            return CsvRow::malformed($number, $record === null ? 'a quote is not closed' : (string) $fieldCountProblem);
+            return CsvRow::malformed(
+                $number,
+                $record === null ? 'a quote is not closed' : (string) $fieldCountProblem,
+                $this->split($line, $header->delimiter),
+            );
         }
 
         if (!mb_check_encoding($record, 'UTF-8')) {
-            return CsvRow::malformed($number, 'not valid UTF-8');
+            return CsvRow::malformed($number, 'not valid UTF-8', $asWritten);
         }
 
         if (str_contains($record, "\0")) {
-            return CsvRow::malformed($number, 'contains a NUL character');
+            return CsvRow::malformed($number, 'contains a NUL character', $asWritten);
         }
 
-        return CsvRow::readable($number, $header->nameFields($fields), $fieldCountProblem);
+        return CsvRow::readable($number, $header->nameFields($fields), $fieldCountProblem, $asWritten);
     }
 
     private function isCutOff(string $line): bool

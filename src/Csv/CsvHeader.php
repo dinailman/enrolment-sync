@@ -24,11 +24,13 @@ final readonly class CsvHeader
     private const array DELIMITERS = [',', ';', "\t"];
 
     /**
+     * @param list<string> $names Every column name as written, including extra columns
      * @param int $width Number of fields every record must have
      * @param array<string, int> $positions Column name => field index
      */
     private function __construct(
         public string $delimiter,
+        public array $names,
         public int $width,
         private array $positions,
     ) {
@@ -42,7 +44,6 @@ final readonly class CsvHeader
     public static function fromLine(string $line): self
     {
         $delimiter = self::DELIMITERS[0];
-        $names = [];
         $found = [];
 
         foreach (self::DELIMITERS as $candidate) {
@@ -53,7 +54,7 @@ final readonly class CsvHeader
             $candidateFound = array_intersect($candidateNames, self::COLUMNS);
 
             if (count($candidateFound) > count($found)) {
-                [$delimiter, $names, $found] = [$candidate, $candidateNames, $candidateFound];
+                [$delimiter, $found] = [$candidate, $candidateFound];
             }
         }
 
@@ -69,7 +70,9 @@ final readonly class CsvHeader
             throw new CsvFileError('The header has these columns more than once: ' . implode(', ', $repeated));
         }
 
-        return new self($delimiter, count($names), array_flip($found));
+        $asWritten = array_map(trim(...), array_map(strval(...), str_getcsv($line, $delimiter, '"', '')));
+
+        return new self($delimiter, $asWritten, count($asWritten), array_flip($found));
     }
 
     /**
