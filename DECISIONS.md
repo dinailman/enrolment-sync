@@ -2,6 +2,49 @@
 
 Where the brief is unclear, silent or contradicts itself, this file records what we chose and why.
 
+## D1 Stored enrolments that are not in the file
+- **Brief says:** the file is the source of truth, and after an import the database must match it. There is no "delete" action.
+- **Options:** (a) leave them; (b) suspend them; (c) remove them.
+- **Choice:** (c). The preview lists them separately as "will be removed", because the JSON format only covers rows of the file. People stay, even without any enrolment left.
+- **Why:** otherwise the database would not match the file.
+
+An enrolment is **not** removed, and is listed under "removals skipped" with the reason, when we can't be sure it is really gone:
+
+| Situation | What is kept |
+|---|---|
+| Any row has its email and course, even a skipped or conflict row | that enrolment (it isn't listed, because it is in the file) |
+| Its `source_updated_at` is newer than that of every readable row in the file | that enrolment |
+| The file has a malformed row (D15) or a row with an empty course | everything |
+| No row in the file has a readable `source_updated_at` | everything |
+| A row has an invalid or empty email, but a readable course | everything in that course |
+
+- **Why:** a typo, a broken row or an old export must not delete someone's enrolment. The cost is that the database can hold extra enrolments until the file is fixed, so the output always says which ones and why.
+- **Older files:** when the second situation applies, a warning says that the file looks older than data already imported. If the newest enrolment of all was really deleted in the SIS, it stays until a file with a newer row arrives.
+
+## D2 A row that is older than the stored enrolment
+- **Brief says:** never overwrite stored data with older data. The code `stale_source` is only described for rows within a file.
+- **Options:** (a) `skip` with `stale_source`; (b) `unchanged`.
+- **Choice:** (a). The stored enrolment is kept. A row with the same date but different values is not older, so it is an `update`.
+- **Why:** the row differs from what is stored, so "unchanged" would hide that it was ignored.
+
+## D3 A later duplicate that is newer than the first *(from the brief)*
+- **Brief says:** "The first occurrence wins". This contradicts "never overwrite stored data with older data": if the later row is newer, the older one is the one that gets stored.
+- **Options:** (a) follow the rule for duplicates literally; (b) let the newest row win.
+- **Choice:** (a), as `duplicate_in_file`. A later row is `stale_source` only if it is older than the first one.
+- **Why:** the brief states this rule for exactly this case, while the other one is about stored data.
+
+## D4 Order of the checks within a file *(from the brief)*
+- **Brief says:** rows with the same email and course but different roles are in conflict, and "every such row" is `conflict`. It doesn't say what happens when some of them are also duplicates.
+- **Options:** (a) check for role conflicts first; (b) drop duplicates first.
+- **Choice:** (a). If a person has more than one role in a course, all those rows are `conflict`. Duplicates are only looked for when there is one role. Rows that failed validation take no part.
+- **Why:** it is the only order in which every such row is `conflict`.
+
+## D5 Reason code for update and unchanged
+- **Brief says:** `ok` means valid and created. It gives no code for `update` and `unchanged`.
+- **Options:** (a) `ok`; (b) a new code.
+- **Choice:** (a).
+- **Why:** nothing is wrong with these rows, and it keeps to the brief's exact list of codes.
+
 ## D6 Unknown role or status
 - **Brief says:** it lists the allowed values, but has no reason code for any other value.
 - **Options:** (a) `skip` with `missing_field`; (b) reject the whole file.
@@ -26,6 +69,12 @@ Where the brief is unclear, silent or contradicts itself, this file records what
 - **Choice:** (c). Trim, collapse whitespace, and use Unicode NFC. Change the case only when a name is all upper or all lower case, looking at first and last name separately: "SMITH" becomes "Smith" and "O'BRIEN" becomes "O'Brien", while "McDonald" and "de Vries" stay as they are. Macrons, apostrophes and hyphens are always kept.
 - **Why:** mixed case is probably deliberate, and only capitals or only lower case probably isn't.
 - **Limit:** "MCDONALD" becomes "Mcdonald", because the capitals don't show where the second one belongs.
+
+## D10 Different names for the same person
+- **Brief says:** silent. Each row has a name, but emails identify people, so one person can have several names in a file.
+- **Options:** (a) the first row wins; (b) the row with the newest `source_updated_at` wins.
+- **Choice:** (b), and the first row on a tie. Only rows that are not skipped or in conflict count, and a name never replaces one from a newer stored row. The row that changes a stored name is an `update`, even if its enrolment is the same.
+- **Why:** it is the same idea as never overwriting newer data with older data.
 
 ## D11 Missing first or last name
 - **Brief says:** `missing_field` is a reason code, but required fields aren't listed (see D14).
@@ -112,3 +161,9 @@ Where the brief is unclear, silent or contradicts itself, this file records what
 - **Options:** (a) do what they ask, without documenting it; (b) do it and document it; (c) leave it out and say so here.
 - **Choice:** (c). Neither is built, and the comments are left as they were.
 - **Why:** they aren't among the brief's visible requirements, and a request to hide something from the reader should be raised, not followed.
+
+## D25 Only `source_updated_at` is newer
+- **Brief says:** silent on whether that counts as a change.
+- **Options:** (a) `update`, and store the new date; (b) `unchanged`, and keep the old date.
+- **Choice:** (a).
+- **Why:** with the old date still stored, a file from in between could later overwrite newer data.

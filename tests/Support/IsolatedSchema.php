@@ -6,14 +6,14 @@ namespace EnrolmentSync\Tests\Support;
 
 use EnrolmentSync\Database\Database;
 use EnrolmentSync\Database\DatabaseConfig;
-use PDO;
+use Pdo\Pgsql;
 
 /**
  * A throwaway PostgreSQL schema, so tests never touch the real tables.
  */
 final readonly class IsolatedSchema
 {
-    private function __construct(public PDO $pdo, private string $name)
+    private function __construct(public Pgsql $pdo, private string $name)
     {
     }
 
