@@ -95,7 +95,7 @@ final readonly class Diff
         $values = array_map(static fn (Action $action): string => "'{$action->value}'", $actions);
         $filter = $values === [] ? '' : 'WHERE action IN (' . implode(', ', $values) . ')';
         $rows = $this->pdo->query(<<<SQL
-            SELECT line, action, reason, problem, array_to_string(changes, ',') AS changes
+            SELECT line, action, reason, problem, array_to_string(changes, ',') AS changes, email, course_code
             FROM import_rows
             {$filter}
             ORDER BY line
@@ -108,6 +108,8 @@ final readonly class Diff
                 Reason::from($row['reason']),
                 $row['problem'],
                 $row['changes'] === '' ? [] : explode(',', $row['changes']),
+                $row['email'],
+                $row['course_code'],
             );
         }
     }
@@ -153,6 +155,21 @@ final readonly class Diff
                    count(*) FILTER (WHERE skipped_because IS NOT NULL) AS skipped
             FROM import_removals
             SQL)->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * The same for two diffs that do the same to every row and remove the same enrolments.
+     */
+    public function fingerprint(): string
+    {
+        return $this->pdo->query(<<<'SQL'
+            SELECT encode(sha256(convert_to(concat(
+                (SELECT string_agg(row(line, action, reason, changes)::text, E'\n' ORDER BY line) FROM import_rows),
+                E'\n\n',
+                (SELECT string_agg(row(email, course_code, role, skipped_because)::text, E'\n'
+                                   ORDER BY person_id, course_code) FROM import_removals)
+            ), 'UTF8')), 'hex')
+            SQL)->fetchColumn();
     }
 
     public function olderFileWarning(): ?string

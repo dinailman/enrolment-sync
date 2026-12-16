@@ -50,10 +50,17 @@ final readonly class Importer
      *
      * @param callable(Diff): void $report Called once, after the changes are saved; the diff can't be used
      *                                     after it returns
+     * @param string|null $fileName The name to record, when the path isn't the name the user knows
+     * @param string|null $expectedFingerprint Only import if the diff still has this fingerprint
      * @throws ImportBusy
+     * @throws DiffChanged
      */
-    public function apply(string $path, callable $report): void
-    {
+    public function apply(
+        string $path,
+        callable $report,
+        ?string $fileName = null,
+        ?string $expectedFingerprint = null,
+    ): void {
         $this->requireTables();
         $this->pdo->beginTransaction();
 
@@ -63,10 +70,15 @@ final readonly class Importer
             $this->waitForOtherImports();
             $diff = new Diff($this->pdo);
             $diff->load(new EnrolmentCsvReader($path)->rows());
+
+            if ($expectedFingerprint !== null && $diff->fingerprint() !== $expectedFingerprint) {
+                throw new DiffChanged('data changed since your preview, preview again');
+            }
+
             $this->storePeople();
             $this->storeEnrolments();
             $this->removeEnrolments();
-            $this->recordRun($diff, $path);
+            $this->recordRun($diff, $path, $fileName ?? basename($path));
             $this->pdo->commit();
         } catch (Throwable $error) {
             $this->rollBackAfter($error);
@@ -166,7 +178,7 @@ final readonly class Importer
             SQL);
     }
 
-    private function recordRun(Diff $diff, string $path): void
+    private function recordRun(Diff $diff, string $path, string $fileName): void
     {
         $counts = array_map(array_sum(...), $diff->counts());
 
@@ -177,7 +189,7 @@ final readonly class Importer
                 created, updated, unchanged, skipped, conflicts, removed
             ) VALUES (?, ?, now(), clock_timestamp(), ?, ?, ?, ?, ?, ?)
             SQL)->execute([
-                mb_scrub(basename($path), 'UTF-8'),
+                mb_scrub($fileName, 'UTF-8'),
                 hash_file('sha256', $path),
                 $counts[Action::Create->value] ?? 0,
                 $counts[Action::Update->value] ?? 0,
