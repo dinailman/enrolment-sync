@@ -177,3 +177,9 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) ignore extra columns; (b) reject the file; (c) read columns by position.
 - **Choice:** (a). Columns are found by their header name, so their order doesn't matter. Upper and lower case, spaces around a name, and a UTF-8 byte order mark at the start of the file are ignored. Nothing else is: `First Name` is not `first_name`, and a file without one of the nine columns is a file-level error.
 - **Why:** the header says which column is which, while a position would be a guess. The extra column isn't needed for an enrolment.
+
+## D27 What an empty database is
+- **Brief says:** reviewers run the dry run against an empty database. It doesn't say whether our tables exist in it.
+- **Options:** (a) create the tables when Docker Compose starts; (b) treat missing tables as empty ones; (c) only explain in the README how to create them.
+- **Choice:** (a). A one-off `setup` service installs the PHP packages and runs `create-schema`, and the api starts after it. Outside Docker, a missing table gives an error that names the command to run.
+- **Why:** the dry run then works straight after `docker compose up`, and a dry run never has to create anything.

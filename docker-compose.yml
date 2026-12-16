@@ -11,7 +11,8 @@ services:
     volumes:
       - dbdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-sync}"]
+      # Over TCP, because the temporary server that sets up a new database only listens on a socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-sync}"]
       interval: 5s
       retries: 10
 
@@ -21,7 +22,7 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    environment:
+    environment: &db-settings
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-5432}
       DB_USER: ${DB_USER:-sync}
@@ -30,9 +31,23 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     ports:
       - "8080:8080"
-    command: ["sh", "-c", "composer install --no-interaction && exec php -S 0.0.0.0:8080 -t public"]
+    command: ["php", "-S", "0.0.0.0:8080", "-t", "public"]
+
+  # Runs once and exits: installs the PHP packages and creates the tables.
+  setup:
+    build: ./docker/php
+    working_dir: /app
+    volumes:
+      - ./:/app
+    environment: *db-settings
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "composer install --no-interaction && php bin/sync create-schema"]
 
   web:
     image: node:22
