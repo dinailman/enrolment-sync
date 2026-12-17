@@ -102,10 +102,10 @@ The limits for memory (128 MB) and uploads (100 MB) are in `docker/php/php.ini`.
 
 | | Time | PHP memory (limit 128 MB) | Whole process |
 |---|---|---|---|
-| Dry run | 12 s | 4 MB | 37 MB |
-| First import | 15–18 s | 4 MB | 37 MB |
-| The same file again, nothing changes | 13–16 s | 4 MB | 37 MB |
-| The same with `--format=json` | 15–17 s | 4 MB | 67 MB |
+| Dry run | 10–13 s | 4 MB | 38 MB |
+| First import | 12–16 s | 4 MB | 38 MB |
+| The same file again, nothing changes | 11 s | 4 MB | 38 MB |
+| The same with `--format=json` | 11–15 s | 4 MB | 78 MB |
 
 PHP's own libraries and the results held by PostgreSQL's client library don't count towards PHP's limit, so the whole process uses more. To repeat it:
 
@@ -134,12 +134,13 @@ In the order the data flows:
 
 - **No login.** Anyone who can reach the API can import, so keep it on a trusted network.
 - **Development servers.** The api and web services use PHP's and Vite's built-in servers, which aren't meant for production.
-- **Waiting imports.** Imports run one at a time, and a waiting one gives up after 30 seconds. With 200,000 rows taking 13–18 seconds, the last of three or more at once may give up. Close to the 100 MB limit, an import takes about a minute, so even a second one may. It then changes nothing and can be run again.
+- **Waiting imports.** Imports run one at a time, and a waiting one gives up after 30 seconds. With 200,000 rows taking 11–16 seconds, the last of three or more at once may give up. Close to the 100 MB limit, an import takes about a minute, so even a second one may. It then changes nothing and can be run again.
 - **Uploads hold names and emails.** They are deleted after 24 hours, but only when someone uploads the next file.
 
 ## With more time
 
 - Automated tests for the web page
 - A login
+- Show the old and new value of each changed field in the preview
 - Reading very large results in batches with a cursor, to use less memory
 - The optional MCP server

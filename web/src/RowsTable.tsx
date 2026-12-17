@@ -48,8 +48,10 @@ export function RowsTable({ preview }: Props) {
                 </th>
                 <th scope="col">Action</th>
                 <th scope="col">Reason</th>
+                <th scope="col">Name</th>
                 <th scope="col">Email</th>
                 <th scope="col">Course</th>
+                <th scope="col">Role</th>
                 <th scope="col">Details</th>
               </tr>
             </thead>
@@ -59,8 +61,10 @@ export function RowsTable({ preview }: Props) {
                   <td className="number">{row.line}</td>
                   <td>{row.action}</td>
                   <td>{row.reason}</td>
+                  <td>{row.name}</td>
                   <td>{row.email}</td>
                   <td>{row.course_code}</td>
+                  <td>{row.role}</td>
                   <td>{describeRow(row)}</td>
                 </tr>
               ))}

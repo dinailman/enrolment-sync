@@ -75,8 +75,10 @@ final class ApiTest extends TestCase
             'line' => 10,
             'action' => 'skip',
             'reason' => 'missing_field',
+            'name' => null,
             'email' => 'user10@example.com',
             'course_code' => 'BIO150',
+            'role' => null,
             'changes' => [],
             'problem' => 'no value for last_name',
         ], $preview['rows']['items'][9]);
@@ -103,6 +105,27 @@ final class ApiTest extends TestCase
         self::assertSame($total, $result->json()['total']);
         self::assertCount(min($count, $total), $result->json()['items']);
         self::assertSame($firstLine, $result->json()['items'][0]['line'] ?? null);
+    }
+
+    public function testShowsNameAndRoleOfEveryRowThatPassedValidation(): void
+    {
+        $rows = $this->server()->upload($this->file(
+            EnrolmentCsv::row('ann@example.com', 'A1', 'Student', updated: '2026-02-11', name: "  ann ,O'BRIEN"),
+            EnrolmentCsv::row('ann@example.com', 'A1', 'student', updated: '2026-02-11', name: 'Ann,Other'),
+            EnrolmentCsv::row('ann@example.com', 'A1', 'student', updated: '2026-02-10', name: 'Ann,Older'),
+            EnrolmentCsv::row('bob@example.com', 'B1', 'student', name: 'Bob,Lee'),
+            EnrolmentCsv::row('bob@example.com', 'B1', 'teacher', name: 'Bob,Lee'),
+            EnrolmentCsv::row('cat@example', 'C1', 'student', name: 'Cat,Lee'),
+        ))->json()['rows']['items'];
+
+        self::assertSame([
+            ['ok', "Ann O'Brien", 'student'],
+            ['duplicate_in_file', 'Ann Other', 'student'],
+            ['stale_source', 'Ann Older', 'student'],
+            ['role_conflict_in_file', 'Bob Lee', 'student'],
+            ['role_conflict_in_file', 'Bob Lee', 'teacher'],
+            ['invalid_email', null, null],
+        ], array_map(static fn (array $row): array => [$row['reason'], $row['name'], $row['role']], $rows));
     }
 
     public function testShowsChangesRemovalsAndTheOlderFileWarning(): void
@@ -252,8 +275,8 @@ final class ApiTest extends TestCase
         self::assertTrue(mb_check_encoding($result->body, 'UTF-8'));
         self::assertSame('caf�.csv', $result->json()['file_name']);
         self::assertSame(
-            ['line' => 1, 'action' => 'skip', 'reason' => 'missing_field', 'email' => null, 'course_code' => null,
-                'changes' => [], 'problem' => 'not valid UTF-8'],
+            ['line' => 1, 'action' => 'skip', 'reason' => 'missing_field', 'name' => null, 'email' => null,
+                'course_code' => null, 'role' => null, 'changes' => [], 'problem' => 'not valid UTF-8'],
             $result->json()['rows']['items'][0],
         );
         $id = $result->json()['id'];

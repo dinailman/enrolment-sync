@@ -22,8 +22,10 @@ export interface Row {
   line: number;
   action: Action;
   reason: string;
+  name: string | null;
   email: string | null;
   course_code: string | null;
+  role: string | null;
   changes: string[];
   problem: string | null;
 }

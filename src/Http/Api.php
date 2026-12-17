@@ -318,8 +318,10 @@ final readonly class Api
                 'line' => $row->line,
                 'action' => $row->action->value,
                 'reason' => $row->reason->value,
+                'name' => $row->name,
                 'email' => $row->email,
                 'course_code' => $row->courseCode,
+                'role' => $row->role?->value,
                 'changes' => $row->changes,
                 'problem' => $row->problem,
             ];

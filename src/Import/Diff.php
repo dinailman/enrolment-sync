@@ -95,7 +95,8 @@ final readonly class Diff
         $values = array_map(static fn (Action $action): string => "'{$action->value}'", $actions);
         $filter = $values === [] ? '' : 'WHERE action IN (' . implode(', ', $values) . ')';
         $rows = $this->pdo->query(<<<SQL
-            SELECT line, action, reason, problem, array_to_string(changes, ',') AS changes, email, course_code
+            SELECT line, action, reason, problem, array_to_string(changes, ',') AS changes,
+                   first_name || ' ' || last_name AS name, email, course_code, role
             FROM import_rows
             {$filter}
             ORDER BY line
@@ -108,8 +109,10 @@ final readonly class Diff
                 Reason::from($row['reason']),
                 $row['problem'],
                 $row['changes'] === '' ? [] : explode(',', $row['changes']),
+                $row['name'],
                 $row['email'],
                 $row['course_code'],
+                $row['role'] === null ? null : Role::from($row['role']),
             );
         }
     }
