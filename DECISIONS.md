@@ -14,7 +14,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 |---|---|
 | Any row has its email and course, even a skipped or conflict row | that enrolment (it isn't listed, because it is in the file) |
 | Its `source_updated_at` is newer than that of every readable row in the file | that enrolment |
-| The file has a malformed row (D15) or a row with an empty course | everything |
+| The file has a malformed row (D15) or a row with an empty or too long course (D33) | everything |
 | No row in the file has a readable `source_updated_at` | everything |
 | A row has an invalid or empty email, but a readable course | everything in that course |
 
@@ -215,3 +215,9 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) leave those rows out; (b) include them as well as possible.
 - **Choice:** (b), with one more column, `problem`, that says what is wrong. Original values and extra columns are kept as they were. Missing fields are left empty, and extra fields are joined into the last original column. Bytes that aren't valid UTF-8 are replaced.
 - **Why:** no rejected row may go unreported, and `missing_field` alone doesn't explain a malformed row.
+
+## D33 Very long course codes
+- **Brief says:** silent on a maximum length.
+- **Options:** (a) no limit; (b) `skip` with `missing_field` above a limit.
+- **Choice:** (b), above 255 characters. The problem text says "course_code is longer than 255 characters". The course is then unknown, so the row blocks all removals, like an empty course (D1).
+- **Why:** PostgreSQL can't index very long text, so one such row would pass the preview and then make the whole import fail. Moodle uses the same limit for a course's short name.

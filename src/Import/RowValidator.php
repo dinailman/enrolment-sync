@@ -11,6 +11,9 @@ use EnrolmentSync\Csv\CsvRow;
  */
 final class RowValidator
 {
+    /** Far below what PostgreSQL can index, so that one endless value can't make a whole import fail. */
+    private const int MAX_COURSE_CODE_LENGTH = 255;
+
     public static function validate(CsvRow $row): Enrolment|RejectedRow
     {
         $result = $row->problem === null ? self::validateValues($row->values) : null;
@@ -30,7 +33,7 @@ final class RowValidator
     {
         $values = array_map(mb_trim(...), $values);
         $email = self::normaliseEmail($values['email']);
-        $courseCode = $values['course_code'] === '' ? null : $values['course_code'];
+        $courseCode = self::normaliseCourseCode($values['course_code']);
         $reject = static fn (Reason $reason, string $problem): RejectedRow => new RejectedRow(
             $reason,
             $problem,
@@ -41,8 +44,14 @@ final class RowValidator
 
         $empty = array_keys($values, '', true);
 
-        if ($empty !== [] || $courseCode === null) {
+        if ($empty !== []) {
             return $reject(Reason::MissingField, 'no value for ' . implode(', ', $empty));
+        }
+
+        if ($courseCode === null) {
+            $problem = 'course_code is longer than ' . self::MAX_COURSE_CODE_LENGTH . ' characters';
+
+            return $reject(Reason::MissingField, $problem);
         }
 
         $role = Role::tryFrom(strtolower($values['role']));
@@ -90,6 +99,11 @@ final class RowValidator
             $status,
             $dates['source_updated_at'],
         );
+    }
+
+    private static function normaliseCourseCode(string $courseCode): ?string
+    {
+        return $courseCode === '' || mb_strlen($courseCode) > self::MAX_COURSE_CODE_LENGTH ? null : $courseCode;
     }
 
     private static function normaliseEmail(string $email): ?string

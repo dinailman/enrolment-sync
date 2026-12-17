@@ -125,6 +125,16 @@ final class ImporterTest extends TestCase
             SQL)->fetch(PDO::FETCH_ASSOC));
     }
 
+    public function testOneEndlessCourseCodeDoesNotStopTheImport(): void
+    {
+        // Longer than PostgreSQL can index. Random, because repeated text would be compressed.
+        $endless = bin2hex(random_bytes(3_000));
+
+        $this->import(EnrolmentCsv::row('ann@example.com', $endless), EnrolmentCsv::row('bob@example.com', 'B1'));
+
+        self::assertSame(['bob@example.com B1 student'], $this->enrolments());
+    }
+
     public function testStoresNothingWhenTheLastStepFails(): void
     {
         $this->schema->pdo->exec('ALTER TABLE import_runs ADD CONSTRAINT always_fails CHECK (created < 0)');

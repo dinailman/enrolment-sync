@@ -152,6 +152,19 @@ final class RowValidatorTest extends TestCase
         self::assertInstanceOf(Enrolment::class, $this->validate(['ends_at' => self::VALID['starts_at']]));
     }
 
+    public function testACourseCodeHasAMaximumLength(): void
+    {
+        $longest = str_repeat('Ā', 255);
+
+        self::assertInstanceOf(Enrolment::class, $this->validate(['course_code' => $longest]));
+        $this->assertRejected(
+            Reason::MissingField,
+            'course_code is longer than 255 characters',
+            ['course_code' => "{$longest}x"],
+        );
+        self::assertNull($this->rejection(['course_code' => "{$longest}x"])->courseCode);
+    }
+
     public function testReportsOnlyTheFirstProblem(): void
     {
         $endsFirst = ['ends_at' => '2026-01-01T00:00:00'];
