@@ -21,9 +21,10 @@ says what they did, what I did, and where their output was wrong.
   for me to review.
 - For the first thirteen decisions I took the recommended options, so that I
   could start, and reviewed them later.
-- After each task, Claude Code ran all the tests and then broke its own new
-  code on purpose to see whether the tests noticed. Twice a test missed a
-  change and was made stronger (Tasks 6 and 8).
+- After each task, Claude Code ran all the tests. For the main parts (Tasks 4,
+  6, 7, 8 and 10) it also broke its own new code on purpose to see whether the
+  tests noticed. Three times a test missed a change and was made stronger
+  (Tasks 6, 8 and 10).
 - I read each report before approving the next step. Each step has its own
   commits, so the history shows the order of the work.
 
