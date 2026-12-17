@@ -66,7 +66,10 @@ final readonly class Api
         }
 
         $preview = $this->previews->find($match[1])
-            ?? throw new ApiError(404, 'preview_not_found', 'This preview does not exist. Upload the file again');
+            ?? throw new ApiError(404, 'preview_not_found', sprintf(
+                'This preview does not exist or has expired. Previews are kept for %d hours. Upload the file again',
+                PreviewStore::MAX_AGE_IN_HOURS,
+            ));
 
         return match ($action) {
             'rows' => Response::json(200, $this->rowsPage($preview, $request->query)),

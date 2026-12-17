@@ -199,9 +199,10 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 ## D30 Where the API keeps a preview
 - **Brief says:** silent. Paging through a preview and downloading its rejects need the result to be kept somewhere.
 - **Options:** (a) files on disk; (b) extra database tables; (c) compare the file again for every request.
-- **Choice:** (a). Each upload gets its own folder in `uploads/`, which git ignores, with the file and its result. The folder's name is random, and is the preview's id.
+- **Choice:** (a). Each upload gets its own folder in `uploads/`, which git ignores, with the file and its result. The folder's name is the preview's id: 128 random bits, because there is no login and the files hold names and emails. `uploads/` is outside the web server's `public/` folder, so nothing in it has an address.
+- **Expiry:** a preview stops working 24 hours after the upload (404), and the next upload deletes it with its files.
 - **Why:** a preview then writes nothing to the database, just like a dry run, and a page loads in well under a second, while comparing a large file takes more than ten.
-- **Limit:** previews are not deleted automatically, and they hold personal data.
+- **Limit:** there is no cron job, so expired files stay on disk until someone uploads again.
 
 ## D31 Applying a preview
 - **Brief says:** refuse to apply if the uploaded file changed since the preview. It doesn't mention stored data that changed.

@@ -20,6 +20,9 @@ final class ApiTest extends TestCase
 {
     private const string SAMPLE = __DIR__ . '/../../sample/enrolments_sample.csv';
 
+    private const string NO_PREVIEW = 'This preview does not exist or has expired. '
+        . 'Previews are kept for 24 hours. Upload the file again';
+
     private IsolatedSchema $schema;
     private string $folder;
 
@@ -265,6 +268,35 @@ final class ApiTest extends TestCase
         self::assertSame([], glob("{$this->folder}/*", GLOB_ONLYDIR), 'Nothing of the upload is kept');
     }
 
+    public function testAPreviewExpiresAfter24Hours(): void
+    {
+        $server = $this->server();
+        $expired = $server->upload(self::SAMPLE)->json()['id'];
+        $recent = $server->upload(self::SAMPLE)->json()['id'];
+        $unfinished = str_repeat('a', 32);
+        mkdir("{$this->folder}/{$unfinished}");
+        mkdir("{$this->folder}/not-a-preview");
+        touch("{$this->folder}/{$expired}", time() - 24 * 3600);
+        touch("{$this->folder}/{$unfinished}", time() - 24 * 3600);
+        touch("{$this->folder}/not-a-preview", time() - 24 * 3600);
+        touch("{$this->folder}/{$recent}", time() - 24 * 3600 + 60);
+
+        foreach (['rows', 'removals', 'rejects.csv'] as $part) {
+            $result = $server->get("/api/previews/{$expired}/{$part}");
+            $this->assertError($result, 404, 'preview_not_found', self::NO_PREVIEW);
+        }
+
+        $this->assertError($server->post("/api/previews/{$expired}/apply"), 404, 'preview_not_found', self::NO_PREVIEW);
+        self::assertSame(200, $server->get("/api/previews/{$recent}/rows")->status);
+
+        $new = $server->upload(self::SAMPLE)->json()['id'];
+
+        self::assertEqualsCanonicalizing(
+            [$recent, $new, 'not-a-preview'],
+            array_map(basename(...), glob("{$this->folder}/*") ?: []),
+        );
+    }
+
     public function testExplainsAMissingOrTooLargeUpload(): void
     {
         $missing = 'Send the CSV as a multipart field named "file"';
@@ -283,7 +315,7 @@ final class ApiTest extends TestCase
         $server = $this->server();
         $id = $server->upload(self::SAMPLE)->json()['id'];
         $unknown = str_repeat('0', 32);
-        $noPreview = 'This preview does not exist. Upload the file again';
+        $noPreview = self::NO_PREVIEW;
 
         $this->assertError($server->get('/'), 404, 'not_found', 'There is nothing at this address');
         $this->assertError($server->get("/api/previews/{$unknown}/rows"), 404, 'preview_not_found', $noPreview);
