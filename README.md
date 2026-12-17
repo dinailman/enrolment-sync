@@ -22,6 +22,14 @@ The first start can take a few minutes, because Docker downloads and builds the 
 
 If port 5432, 8080 or 5173 is already in use, see [Configuration](#configuration).
 
+To check that it works, run a dry run on the sample:
+
+```
+docker compose exec -T api php bin/sync import --file sample/enrolments_sample.csv --dry-run --format=json
+```
+
+It prints the result as JSON and writes nothing to the database.
+
 ## Web page
 
 Open http://localhost:5173, choose a CSV, check the preview and apply it. If the import removes enrolments, you confirm the number first.
@@ -34,7 +42,7 @@ Correct rejected rows in the full export. Don't import `rejects.csv` on its own:
 # Show what would change, as JSON. Nothing is written.
 docker compose exec -T api php bin/sync import --file sample/enrolments_sample.csv --dry-run --format=json
 
-# Import for real, with a report for people
+# Import for real, with a readable text report
 docker compose exec -T api php bin/sync import --file sample/enrolments_sample.csv
 ```
 
@@ -50,7 +58,7 @@ docker compose exec -T api php bin/sync import --file sample/enrolments_sample.c
 | `POST /api/previews` | Upload a CSV as the form field `file`. Returns an id, the counts and the first rows |
 | `GET /api/previews/{id}/rows` | Rows, with `page`, `per_page`, `action` and `reason` |
 | `GET /api/previews/{id}/removals` | Enrolments that will be removed, or are kept and why |
-| `POST /api/previews/{id}/apply` | Import. Answers 409 if the file or the stored data changed since the preview |
+| `POST /api/previews/{id}/apply` | Import. Returns 409 if the file or the stored data changed since the preview |
 | `GET /api/previews/{id}/rejects.csv` | Skipped and conflict rows with their original columns and the problem |
 
 ```
