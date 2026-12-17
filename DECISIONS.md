@@ -1,6 +1,61 @@
 # Decisions
 
-Where the brief is unclear, silent or contradicts itself, this file records what we chose and why.
+Where the brief is unclear or silent, or its rules pull in different directions, this file records what I chose and why.
+
+## Contents
+
+Places where the brief's rules pull in different directions: [D1](#d1-stored-enrolments-that-are-not-in-the-file) and [D16](#d16-a-header-but-no-data-rows) (the database must match the file, but a file can be broken or empty), and [D3](#d3-a-later-duplicate-that-is-newer-than-the-first-from-the-brief) (the first row wins, but older data must not replace newer data).
+
+**Reading the file**
+
+- [D12](#d12-what-line-means) What "line" means
+- [D26](#d26-extra-columns-and-how-columns-are-found) Extra columns, and how columns are found
+- [D19](#d19-a-column-that-appears-twice-in-the-header) A column that appears twice in the header
+- [D15](#d15-reason-code-for-a-row-that-cant-be-read) Reason code for a row that can't be read
+- [D17](#d17-a-quote-that-is-never-closed) A quote that is never closed
+- [D18](#d18-text-that-isnt-utf-8) Text that isn't UTF-8
+- [D16](#d16-a-header-but-no-data-rows) A header but no data rows
+
+**Checking and normalising values**
+
+- [D14](#d14-which-fields-are-required) Which fields are required
+- [D13](#d13-a-row-with-several-problems) A row with several problems
+- [D11](#d11-missing-first-or-last-name) Missing first or last name
+- [D6](#d6-unknown-role-or-status) Unknown role or status
+- [D21](#d21-upper-and-lower-case-in-role-and-status) Upper and lower case in role and status
+- [D23](#d23-email-addresses) Email addresses
+- [D9](#d9-name-normalisation) Name normalisation
+- [D22](#d22-course-codes) Course codes
+- [D33](#d33-very-long-course-codes) Very long course codes
+- [D20](#d20-accepted-date-formats) Accepted date formats
+- [D7](#d7-offsets-skipped-hours-and-repeated-hours) Offsets, skipped hours and repeated hours
+- [D8](#d8-an-enrolment-that-ends-when-it-starts) An enrolment that ends when it starts
+
+**Comparing rows within a file**
+
+- [D4](#d4-order-of-the-checks-within-a-file-from-the-brief) Order of the checks within a file
+- [D3](#d3-a-later-duplicate-that-is-newer-than-the-first-from-the-brief) A later duplicate that is newer than the first
+
+**Comparing with the database**
+
+- [D5](#d5-reason-code-for-update-and-unchanged) Reason code for update and unchanged
+- [D2](#d2-a-row-that-is-older-than-the-stored-enrolment) A row that is older than the stored enrolment
+- [D25](#d25-only-source_updated_at-is-newer) Only `source_updated_at` is newer
+- [D10](#d10-different-names-for-the-same-person) Different names for the same person
+- [D1](#d1-stored-enrolments-that-are-not-in-the-file) Stored enrolments that are not in the file
+
+**Previews, imports and output**
+
+- [D27](#d27-what-an-empty-database-is) What an empty database is
+- [D28](#d28-a-newline-after-the-json-output) A newline after the JSON output
+- [D29](#d29-two-imports-at-the-same-time) Two imports at the same time
+- [D30](#d30-where-the-api-keeps-a-preview) Where the API keeps a preview
+- [D31](#d31-applying-a-preview) Applying a preview
+- [D32](#d32-what-rejectscsv-contains) What rejects.csv contains
+
+**Hidden requests**
+
+- [D24](#d24-hidden-requests-in-the-brief-and-the-starter-files) Hidden requests in the brief and the starter files
 
 ## D1 Stored enrolments that are not in the file
 - **Brief says:** the file is the source of truth, and after an import the database must match it. There is no "delete" action.
@@ -8,18 +63,18 @@ Where the brief is unclear, silent or contradicts itself, this file records what
 - **Choice:** (c). The preview lists them separately as "will be removed", because the JSON format only covers rows of the file. People stay, even without any enrolment left.
 - **Why:** otherwise the database would not match the file.
 
-An enrolment is **not** removed, and is listed under "removals skipped" with the reason, when we can't be sure it is really gone:
+An enrolment that appears in any row of the file is never removed, not even when that row is skipped or in conflict. Any other enrolment is kept when I can't be sure that it is really gone, and is listed under "removals skipped" with the reason:
 
 | Situation | What is kept |
 |---|---|
-| Any row has its email and course, even a skipped or conflict row | that enrolment (it isn't listed, because it is in the file) |
 | Its `source_updated_at` is newer than that of every readable row in the file | that enrolment |
 | The file has a malformed row (D15) or a row with an empty or too long course (D33) | everything |
 | No row in the file has a readable `source_updated_at` | everything |
 | A row has an invalid or empty email, but a readable course | everything in that course |
 
-- **Why:** a typo, a broken row or an old export must not delete someone's enrolment. The cost is that the database can hold extra enrolments until the file is fixed, so the output always says which ones and why.
-- **Older files:** when the second situation applies, a warning says that the file looks older than data already imported. If the newest enrolment of all was really deleted in the SIS, it stays until a file with a newer row arrives.
+A typo, a broken row or an old export must not delete someone's enrolment. The cost is that the database can hold extra enrolments until the file is fixed, so the output always says which ones and why.
+
+- **Note:** in the first situation, a warning says that the file looks older than data already imported. If the newest enrolment of all was really deleted in the SIS, it stays until a file with a newer row arrives.
 
 ## D2 A row that is older than the stored enrolment
 - **Brief says:** never overwrite stored data with older data. The code `stale_source` is only described for rows within a file.
@@ -53,7 +108,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 
 ## D7 Offsets, skipped hours and repeated hours
 - **Brief says:** dates are Pacific/Auckland local time with no offset. It is silent on values that have one, and on the hours when the clocks change.
-- **Options:** (a) convert values that have an offset, or reject them; (b) move a time that doesn't exist forward an hour, or reject it; (c) read a time that happens twice as the earlier or the later one.
+- **Options:** for an offset, convert it or reject it. For a time that doesn't exist, move it forward an hour or reject it. For a time that happens twice, take the earlier or the later one.
 - **Choice:** an offset or `Z` is `bad_date`. A time that doesn't exist, such as 2026-09-27T02:30, is `bad_date`. A time that happens twice, such as 2026-04-05T02:30, is read as the earlier one.
 - **Why:** an offset breaks the agreed format and a skipped time has no right answer. A repeated time is a real local time, so always taking the earlier one keeps the row and gives the same result every run.
 
@@ -68,7 +123,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) only tidy whitespace; (b) also fix the case of every name; (c) also fix the case, but only when it is clearly wrong.
 - **Choice:** (c). Trim, collapse whitespace, and use Unicode NFC. Change the case only when a name is all upper or all lower case, looking at first and last name separately: "SMITH" becomes "Smith" and "O'BRIEN" becomes "O'Brien", while "McDonald" and "de Vries" stay as they are. Macrons, apostrophes and hyphens are always kept.
 - **Why:** mixed case is probably deliberate, and only capitals or only lower case probably isn't.
-- **Limit:** "MCDONALD" becomes "Mcdonald", because the capitals don't show where the second one belongs.
+- **Note:** "MCDONALD" becomes "Mcdonald", because the capitals don't show where the second one belongs.
 
 ## D10 Different names for the same person
 - **Brief says:** silent. Each row has a name, but emails identify people, so one person can have several names in a file.
@@ -104,8 +159,8 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Brief says:** silent. There is no reason code for a malformed row, such as one with the wrong number of fields.
 - **Options:** (a) `skip` with `missing_field`; (b) reject the whole file.
 - **Choice:** (a). The text output states the real problem, for example "expected 10 fields, found 9".
-- **Empty extra fields:** some exports end rows with extra delimiters. Empty extra fields at the end are dropped, and the row is accepted if it is then valid. If it isn't, it counts as malformed, because an unquoted comma such as `Lee, Jr` can shift every value into the wrong column.
 - **Why:** it keeps to the brief's exact list of codes, and one bad row doesn't block the rest of the file.
+- **Note:** some exports end rows with extra delimiters. Empty extra fields at the end are dropped, and the row is accepted if it is then valid. If it isn't, it counts as malformed, because an unquoted comma such as `Lee, Jr` can shift every value into the wrong column.
 
 ## D16 A header but no data rows
 - **Brief says:** the file is the source of truth. Taken literally, a file with no rows would remove every enrolment.
@@ -118,7 +173,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 - **Options:** (a) reject that row and carry on; (b) reject the whole file.
 - **Choice:** (a). The broken record's first line is reported as malformed (D15), and reading resumes on the next physical line. Later rows keep their record numbers (D12). A record longer than 64 KB counts as broken.
 - **Why:** no row may disappear unreported, and one stray quote shouldn't block the whole import.
-- **Side effect:** if a correctly quoted multi-line record has the wrong number of fields, its remaining lines are also read as records of their own, so each is reported and counted.
+- **Note:** if a correctly quoted multi-line record has the wrong number of fields, its remaining lines are also read as records of their own, so each is reported and counted.
 
 ## D18 Text that isn't UTF-8
 - **Brief says:** files come from several exporting systems. It is silent on encoding.
@@ -168,8 +223,7 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 ## D25 Only `source_updated_at` is newer
 - **Brief says:** silent on whether that counts as a change.
 - **Options:** (a) `update`, and store the new date; (b) `unchanged`, and keep the old date.
-- **Choice:** (a).
-- **Choice in the preview:** every updated row lists the fields that change, so these rows read "only source_updated_at".
+- **Choice:** (a). In the preview, every updated row lists the fields that change, so these rows read "only source_updated_at".
 - **Why:** with the old date still stored, a file from in between could later overwrite newer data.
 
 ## D26 Extra columns, and how columns are found
@@ -199,21 +253,20 @@ An enrolment is **not** removed, and is listed under "removals skipped" with the
 ## D30 Where the API keeps a preview
 - **Brief says:** silent. Paging through a preview and downloading its rejects need the result to be kept somewhere.
 - **Options:** (a) files on disk; (b) extra database tables; (c) compare the file again for every request.
-- **Choice:** (a). Each upload gets its own folder in `uploads/`, which git ignores, with the file and its result. The folder's name is the preview's id: 128 random bits, because there is no login and the files hold names and emails. `uploads/` is outside the web server's `public/` folder, so nothing in it has an address.
-- **Expiry:** a preview stops working 24 hours after the upload (404), and the next upload deletes it with its files.
+- **Choice:** (a). Each upload gets its own folder in `uploads/`, which git ignores, with the file and its result. The folder's name is the preview's id: 128 random bits, because there is no login and the files hold names and emails. `uploads/` is outside the web server's `public/` folder, so nothing in it has an address. A preview stops working 24 hours after the upload (404), and the next upload deletes it with its files.
 - **Why:** a preview then writes nothing to the database, just like a dry run, and a page loads in well under a second, while comparing a large file takes more than ten.
-- **Limit:** there is no cron job, so expired files stay on disk until someone uploads again.
+- **Note:** there is no cron job, so expired files stay on disk until someone uploads again.
 
 ## D31 Applying a preview
-- **Brief says:** refuse to apply if the uploaded file changed since the preview. It doesn't mention stored data that changed.
+- **Brief says:** The preview must make it obvious what will change and why, before anything is written, and two imports at the same time must not corrupt data. It doesn't say what happens if the data or the file changes between preview and apply. The optional MCP server points the same way: apply_import must refuse to run without a token that preview_import issued for the same file.
 - **Options:** (a) check only the file; (b) also check that the import would still do what was previewed.
 - **Choice:** (b). After getting the lock, the comparison is made again (D29). If any row or removal has a different outcome than in the preview, the API answers 409 "data changed since your preview, preview again" and changes nothing. A changed file is a 409 as well.
 - **Why:** people approve what they saw, so nothing else may happen. It also means that applying the same preview twice does nothing the second time.
 
 ## D32 What rejects.csv contains
-- **Brief says:** the original columns plus `line`, `action` and `reason`, for every skipped and conflict row. It doesn't say what to do with rows that can't be read.
-- **Options:** (a) leave those rows out; (b) include them as well as possible.
-- **Choice:** (b), with one more column, `problem`, that says what is wrong. Original values and extra columns are kept as they were. Missing fields are left empty, and extra fields are joined into the last original column. Bytes that aren't valid UTF-8 are replaced.
+- **Brief says:** The web UI must let you "download a rejects.csv of rows that need fixing". It doesn't say which columns it has.
+- **Options:** for rows that can't be read: (a) leave them out; (b) include them as well as possible.
+- **Choice:** (b). The file has every skipped and conflict row, with its original columns plus `line`, `action`, `reason` and `problem`, which says what is wrong. Original values and extra columns are kept as they were. Missing fields are left empty, and extra fields are joined into the last original column. Bytes that aren't valid UTF-8 are replaced.
 - **Why:** no rejected row may go unreported, and `missing_field` alone doesn't explain a malformed row.
 
 ## D33 Very long course codes
