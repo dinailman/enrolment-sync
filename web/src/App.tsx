@@ -21,6 +21,9 @@ interface Problem {
 /** After these errors, the preview on the screen can no longer be applied. */
 const PREVIEW_IS_OUTDATED = ['preview_outdated', 'file_changed', 'preview_not_found'];
 
+/** These errors can also happen just after the import was saved. */
+const OUTCOME_IS_UNKNOWN = ['no_answer', 'internal_error'];
+
 export function App() {
   const [stage, setStage] = useState<Stage>({ name: 'choose' });
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -118,15 +121,19 @@ function messageOf(error: unknown): string {
 
 function explainFailedApply(error: unknown): Problem {
   const code = error instanceof ApiError ? error.code : '';
+  const message = messageOf(error).replace(/\.$/, '');
 
-  if (code === 'no_answer') {
+  if (OUTCOME_IS_UNKNOWN.includes(code)) {
     return {
       message:
-        `${messageOf(error)} The import may or may not have finished. ` +
+        `${message}. The import may or may not have finished. ` +
         'Preview the file again: if everything is unchanged, it did.',
       previewAgain: true,
     };
   }
 
-  return { message: `${messageOf(error)}. Nothing was imported.`, previewAgain: PREVIEW_IS_OUTDATED.includes(code) };
+  return {
+    message: message.endsWith('Nothing was imported') ? `${message}.` : `${message}. Nothing was imported.`,
+    previewAgain: PREVIEW_IS_OUTDATED.includes(code),
+  };
 }
