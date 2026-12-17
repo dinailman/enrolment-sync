@@ -13,6 +13,7 @@ use EnrolmentSync\Import\ImportBusy;
 use EnrolmentSync\Import\Importer;
 use PDOException;
 use Pdo\Pgsql;
+use Throwable;
 
 final class Application
 {
@@ -75,6 +76,9 @@ final class Application
             // libpq messages can span several lines.
             $message = preg_replace('/\s+/', ' ', trim($error->getMessage()));
             fwrite($stderr, "Database error: {$message}\n");
+        } catch (Throwable $error) {
+            $place = basename($error->getFile()) . ':' . $error->getLine();
+            fwrite($stderr, "Unexpected error: {$error->getMessage()} ({$place})\n");
         }
 
         return 1;
