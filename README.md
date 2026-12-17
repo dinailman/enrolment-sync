@@ -4,7 +4,7 @@ Imports enrolments from a student information system's CSV export into PostgreSQ
 
 An import checks every row, compares the file with the database and shows what would change. Applying it creates, updates and removes enrolments in one transaction, so that the database matches the file. A row with a problem is reported with its line number and a reason, and doesn't stop the others.
 
-Where the brief is unclear, or its rules pull in different directions, [DECISIONS.md](DECISIONS.md) says what I chose and why.
+Where the brief is unclear, or its rules pull in different directions, [DECISIONS.md](DECISIONS.md) says what I chose and why. [AI_USAGE.md](AI_USAGE.md) describes how I used AI tools.
 
 Built with PHP 8.4 without a framework, PostgreSQL 16, and React with TypeScript.
 
