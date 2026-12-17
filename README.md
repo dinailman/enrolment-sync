@@ -13,7 +13,7 @@ Built with PHP 8.4 without a framework, PostgreSQL 16, and React with TypeScript
 You need Docker with Docker Compose v2.
 
 ```
-git clone <repository URL> enrolment-sync
+git clone https://github.com/dinailman/enrolment-sync
 cd enrolment-sync
 docker compose up -d
 ```
