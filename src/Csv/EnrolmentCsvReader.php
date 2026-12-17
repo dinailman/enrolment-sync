@@ -45,6 +45,7 @@ final readonly class EnrolmentCsvReader
     public function rows(): Generator
     {
         $handle = $this->open();
+        $size = fstat($handle)['size'] ?? null;
 
         try {
             $header = $this->readHeader($handle);
@@ -52,6 +53,15 @@ final readonly class EnrolmentCsvReader
 
             while (($line = $this->nextLine($handle)) !== null) {
                 yield $this->readRow($handle, $header, ++$number, $line);
+            }
+
+            // After a disk error, PHP says that this is the end of the file. Believing it would make the
+            // remaining rows look removed.
+            if (ftell($handle) !== $size) {
+                throw new CsvFileError(
+                    "The file couldn't be read completely, or it changed while it was being read."
+                    . ' Nothing was imported.',
+                );
             }
 
             if ($number === 0) {
@@ -125,14 +135,10 @@ final readonly class EnrolmentCsvReader
      */
     private function fetch($handle): ?string
     {
-        $line = fgets($handle, self::MAX_RECORD_BYTES + 1);
+        // The @ hides PHP's own notice about a read error, because rows() checks for that at the end.
+        $line = @fgets($handle, self::MAX_RECORD_BYTES + 1);
 
-        if ($line !== false) {
-            return $line;
-        }
-
-        // Treating a failed read as the end of the file would make the remaining rows look removed.
-        return feof($handle) ? null : throw new CsvFileError("Reading the file failed: {$this->path}");
+        return $line === false ? null : $line;
     }
 
     /**

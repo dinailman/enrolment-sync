@@ -7,6 +7,7 @@ namespace EnrolmentSync\Tests\Csv;
 use EnrolmentSync\Csv\CsvFileError;
 use EnrolmentSync\Csv\CsvRow;
 use EnrolmentSync\Csv\EnrolmentCsvReader;
+use EnrolmentSync\Tests\Support\BrokenDisk;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +16,9 @@ final class EnrolmentCsvReaderTest extends TestCase
 {
     private const string HEADER =
         'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at,notes';
+
+    private const string INCOMPLETE = "The file couldn't be read completely, or it changed while it was being read."
+        . ' Nothing was imported.';
 
     private string $path;
 
@@ -261,6 +265,28 @@ final class EnrolmentCsvReaderTest extends TestCase
         $this->expectExceptionObject(new CsvFileError("File can't be read: " . __DIR__));
 
         new EnrolmentCsvReader(__DIR__)->rows()->current();
+    }
+
+    public function testDoesNotMistakeAReadErrorForTheEndOfTheFile(): void
+    {
+        $firstRow = self::HEADER . "\n" . self::record('a@example.com') . "\n";
+        $path = BrokenDisk::file($firstRow . self::record('b@example.com') . "\n", failsAt: strlen($firstRow));
+        $this->expectExceptionObject(new CsvFileError(self::INCOMPLETE));
+
+        iterator_to_array(new EnrolmentCsvReader($path)->rows(), false);
+    }
+
+    public function testRejectsAFileThatGrowsWhileItIsRead(): void
+    {
+        file_put_contents($this->path, self::HEADER . "\n" . self::record('a@example.com') . "\n");
+        $rows = new EnrolmentCsvReader($this->path)->rows();
+        self::assertSame(1, $rows->current()->line);
+        file_put_contents($this->path, self::record('b@example.com'), FILE_APPEND);
+        $this->expectExceptionObject(new CsvFileError(self::INCOMPLETE));
+
+        while ($rows->valid()) {
+            $rows->next();
+        }
     }
 
     private static function record(string $email, string $notes = ''): string
