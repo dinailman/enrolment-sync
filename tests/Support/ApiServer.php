@@ -84,7 +84,10 @@ final readonly class ApiServer
     }
 
     /**
-     * Sends POST requests at the same time.
+     * Sends POST requests that overlap.
+     *
+     * They start a moment apart, because PHP's web server sometimes gives two requests that arrive within
+     * the same millisecond to one worker, which then handles them one after the other.
      *
      * @param list<string> $paths
      * @param callable(): void $meanwhile Called once all requests have been sent
@@ -94,11 +97,14 @@ final readonly class ApiServer
     {
         $requests = array_map(fn (string $path): CurlHandle => $this->request('POST', $path), $paths);
         $multi = curl_multi_init();
-        array_walk($requests, static fn (CurlHandle $request) => curl_multi_add_handle($multi, $request));
 
-        for ($start = microtime(true); microtime(true) - $start < 0.2;) {
-            curl_multi_exec($multi, $running);
-            curl_multi_select($multi, 0.02);
+        foreach ($requests as $request) {
+            curl_multi_add_handle($multi, $request);
+
+            for ($start = microtime(true); microtime(true) - $start < 0.1;) {
+                curl_multi_exec($multi, $running);
+                curl_multi_select($multi, 0.01);
+            }
         }
 
         $meanwhile();
