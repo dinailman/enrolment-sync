@@ -163,6 +163,24 @@ final class ImportApplyTest extends TestCase
         );
     }
 
+    public function testALostDatabaseConnectionStoresNothing(): void
+    {
+        $pdo = $this->schema->pdo;
+        $pdo->query('SELECT pg_advisory_lock(' . Importer::LOCK_KEY . ')');
+        $sync = SyncProcess::start(['import', '--file', self::SAMPLE], $this->schema->environment());
+        $waiting = "FROM pg_locks WHERE locktype = 'advisory' AND NOT granted";
+        self::assertTrue($this->waitFor("SELECT count(*) {$waiting}", 1));
+
+        $pdo->query("SELECT pg_terminate_backend(pid) {$waiting}");
+        $result = $sync->wait();
+        $pdo->query('SELECT pg_advisory_unlock(' . Importer::LOCK_KEY . ')');
+
+        self::assertSame(1, $result->exitCode);
+        self::assertSame('', $result->stdout);
+        self::assertMatchesRegularExpression('/\ADatabase error: .*connection.*\n\z/', $result->stderr);
+        self::assertSame(['people' => [], 'enrolments' => []], $this->storedRows());
+    }
+
     /**
      * Makes both imports wait for the lock before either can start, so that they always overlap.
      *
