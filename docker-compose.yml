@@ -58,8 +58,13 @@ services:
   web:
     image: node:22
     working_dir: /app/web
+    # Only its own folder, so that this server can never reach the files in uploads/.
     volumes:
-      - ./:/app
+      - ./web:/app/web
+    environment:
+      API_URL: http://api:8080
+    depends_on:
+      - api
     ports:
       - "${WEB_HOST_PORT:-5173}:5173"
     command: ["sh", "-c", "npm install && exec npx vite --host 0.0.0.0"]
